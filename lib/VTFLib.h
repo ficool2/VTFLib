@@ -464,7 +464,6 @@ VTFLIB_API const vlChar *vlGetVersionString();
 // VTF images
 //
 //! Opaque image handle
-*/
 typedef struct tagVLImage VLImage;
 
 //

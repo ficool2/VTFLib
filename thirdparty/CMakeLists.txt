@@ -2,6 +2,8 @@
 
 set(THIRDPARTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
+if(VTFLIB_BUILD_VTFCMD OR VTFLIB_BUILD_VTFEDIT)
+
 foreach(submodule DevIL zlib libpng libjpeg-turbo Imath openexr)
 	if(NOT EXISTS "${THIRDPARTY_DIR}/${submodule}/CMakeLists.txt" AND
 	   NOT EXISTS "${THIRDPARTY_DIR}/${submodule}/README.md")
@@ -187,6 +189,8 @@ if(MSVC)
 else()
 	target_compile_options(DevIL PRIVATE -w $<$<COMPILE_LANGUAGE:CXX>:-Wno-register>)
 endif()
+
+endif() # image IO dependencies
 
 # ---------------------------------------------------------------------------
 # miniz
