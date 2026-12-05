@@ -13,6 +13,7 @@
 #define FILEREADER_H
 
 #include "stdafx.h"
+#include "Error.h"
 #include "Reader.h"
 
 namespace VTFLib
@@ -24,6 +25,7 @@ namespace VTFLib
 			class CFileReader : public IReader
 			{
 			private:
+				Diagnostics::CError &Error;
 #ifdef _WIN32
 				HANDLE hFile;
 #else
@@ -32,7 +34,7 @@ namespace VTFLib
 				vlChar *cFileName;
 
 			public:
-				CFileReader(const vlChar *cFileName);
+				CFileReader(Diagnostics::CError &Error, const vlChar *cFileName);
 				~CFileReader();
 
 			public:

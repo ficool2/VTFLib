@@ -46,8 +46,8 @@ typedef vlSingle		vlFloat;
 #define vlFalse			0
 #define vlTrue			1
 
-#define VL_VERSION			232
-#define VL_VERSION_STRING	"2.3.2"
+#define VL_VERSION			300
+#define VL_VERSION_STRING	"3.0.0"
 
 #define VTF_MAJOR_VERSION	7
 #define VTF_MINOR_VERSION	6
@@ -67,25 +67,6 @@ typedef vlSingle		vlFloat;
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-typedef enum tagVTFLibOption
-{
-	VTFLIB_LUMINANCE_WEIGHT_R,
-	VTFLIB_LUMINANCE_WEIGHT_G,
-	VTFLIB_LUMINANCE_WEIGHT_B,
-
-	VTFLIB_BLUESCREEN_MASK_R,
-	VTFLIB_BLUESCREEN_MASK_G,
-	VTFLIB_BLUESCREEN_MASK_B,
-
-	VTFLIB_BLUESCREEN_CLEAR_R,
-	VTFLIB_BLUESCREEN_CLEAR_G,
-	VTFLIB_BLUESCREEN_CLEAR_B,
-
-	VTFLIB_FP16_HDR_EXPOSURE,
-
-	VTFLIB_VMT_PARSE_MODE
-} VTFLibOption;
 
 typedef enum tagVTFImageFormat
 {
@@ -405,6 +386,23 @@ typedef struct tagSVTFParallaxCubemapResource
 } SVTFParallaxCubemapResource;
 #pragma pack()
 
+typedef struct tagSVTFConvertOptions
+{
+	vlSingle sLuminanceWeightR;
+	vlSingle sLuminanceWeightG;
+	vlSingle sLuminanceWeightB;
+
+	vlUShort uiBlueScreenMaskR;
+	vlUShort uiBlueScreenMaskG;
+	vlUShort uiBlueScreenMaskB;
+
+	vlUShort uiBlueScreenClearR;
+	vlUShort uiBlueScreenClearG;
+	vlUShort uiBlueScreenClearB;
+
+	vlSingle sFP16HDRExposure;
+} SVTFConvertOptions;
+
 typedef enum tagVLProc
 {
 	PROC_READ_CLOSE = 0,
@@ -462,36 +460,28 @@ extern "C" {
 VTFLIB_API vlUInt vlGetVersion();
 VTFLIB_API const vlChar *vlGetVersionString();
 
-VTFLIB_API const vlChar *vlGetLastError();
-
-VTFLIB_API vlBool vlInitialize();
-VTFLIB_API vlVoid vlShutdown();
-
-VTFLIB_API vlBool vlGetBoolean(VTFLibOption Option);
-VTFLIB_API vlVoid vlSetBoolean(VTFLibOption Option, vlBool bValue);
-
-VTFLIB_API vlInt vlGetInteger(VTFLibOption Option);
-VTFLIB_API vlVoid vlSetInteger(VTFLibOption Option, vlInt iValue);
-
-VTFLIB_API vlSingle vlGetFloat(VTFLibOption Option);
-VTFLIB_API vlVoid vlSetFloat(VTFLibOption Option, vlSingle sValue);
-
 //
-// Proc
+// VTF images
 //
-
-VTFLIB_API vlVoid vlSetProc(VLProc Proc, vlVoid *pProc);
-VTFLIB_API vlVoid *vlGetProc(VLProc Proc);
+//! Opaque image handle
+*/
+typedef struct tagVLImage VLImage;
 
 //
 // Memory managment routines.
 //
 
-VTFLIB_API vlBool vlImageIsBound();
-VTFLIB_API vlBool vlBindImage(vlUInt uiImage);
+VTFLIB_API VLImage *vlCreateImage();
+VTFLIB_API vlVoid vlDeleteImage(VLImage *pImage);
 
-VTFLIB_API vlBool vlCreateImage(vlUInt *uiImage);
-VTFLIB_API vlVoid vlDeleteImage(vlUInt uiImage);
+VTFLIB_API const vlChar *vlImageGetLastError(const VLImage *pImage);
+
+VTFLIB_API vlVoid vlImageGetDefaultConvertOptions(SVTFConvertOptions *ConvertOptions);
+VTFLIB_API vlVoid vlImageGetConvertOptions(const VLImage *pImage, SVTFConvertOptions *ConvertOptions);
+VTFLIB_API vlVoid vlImageSetConvertOptions(VLImage *pImage, const SVTFConvertOptions *ConvertOptions);
+
+VTFLIB_API vlVoid vlImageSetProc(VLImage *pImage, VLProc Proc, vlVoid *pProc);
+VTFLIB_API vlVoid *vlImageGetProc(const VLImage *pImage, VLProc Proc);
 
 //
 // Library routines.  (Basically class wrappers.)
@@ -499,110 +489,110 @@ VTFLIB_API vlVoid vlDeleteImage(vlUInt uiImage);
 
 VTFLIB_API vlVoid vlImageCreateDefaultCreateStructure(SVTFCreateOptions *VTFCreateOptions);
 
-VTFLIB_API vlBool vlImageCreate(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, VTFImageFormat ImageFormat, vlBool bThumbnail, vlBool bMipmaps, vlBool bNullImageData);
-VTFLIB_API vlBool vlImageCreateSingle(vlUInt uiWidth, vlUInt uiHeight, vlByte *lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions);
-VTFLIB_API vlBool vlImageCreateMultiple(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions);
-VTFLIB_API vlBool vlImageCreateMultipleEx(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageData, SVTFCreateOptions *VTFCreateOptions, VTFImageFormat SourceFormat);
-VTFLIB_API vlVoid vlImageDestroy();
+VTFLIB_API vlBool vlImageCreate(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, VTFImageFormat ImageFormat, vlBool bThumbnail, vlBool bMipmaps, vlBool bNullImageData);
+VTFLIB_API vlBool vlImageCreateSingle(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlByte *lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions);
+VTFLIB_API vlBool vlImageCreateMultiple(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions);
+VTFLIB_API vlBool vlImageCreateMultipleEx(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageData, SVTFCreateOptions *VTFCreateOptions, VTFImageFormat SourceFormat);
+VTFLIB_API vlVoid vlImageDestroy(VLImage *pImage);
 
-VTFLIB_API vlBool vlImageIsLoaded();
+VTFLIB_API vlBool vlImageIsLoaded(VLImage *pImage);
 
-VTFLIB_API vlBool vlImageLoad(const vlChar *cFileName, vlBool bHeaderOnly);
-VTFLIB_API vlBool vlImageLoadLump(const vlVoid *lpData, vlUInt uiBufferSize, vlBool bHeaderOnly);
-VTFLIB_API vlBool vlImageLoadProc(vlVoid *pUserData, vlBool bHeaderOnly);
+VTFLIB_API vlBool vlImageLoad(VLImage *pImage, const vlChar *cFileName, vlBool bHeaderOnly);
+VTFLIB_API vlBool vlImageLoadLump(VLImage *pImage, const vlVoid *lpData, vlUInt uiBufferSize, vlBool bHeaderOnly);
+VTFLIB_API vlBool vlImageLoadProc(VLImage *pImage, vlVoid *pUserData, vlBool bHeaderOnly);
 
-VTFLIB_API vlBool vlImageSave(const vlChar *cFileName);
-VTFLIB_API vlBool vlImageSaveLump(vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize);
-VTFLIB_API vlBool vlImageSaveProc(vlVoid *pUserData);
+VTFLIB_API vlBool vlImageSave(VLImage *pImage, const vlChar *cFileName);
+VTFLIB_API vlBool vlImageSaveLump(VLImage *pImage, vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize);
+VTFLIB_API vlBool vlImageSaveProc(VLImage *pImage, vlVoid *pUserData);
 
 //
 // Image routines.
 //
 
-VTFLIB_API vlUInt vlImageGetHasImage();
+VTFLIB_API vlUInt vlImageGetHasImage(VLImage *pImage);
 
-VTFLIB_API vlUInt vlImageGetMajorVersion();
-VTFLIB_API vlUInt vlImageGetMinorVersion();
-VTFLIB_API vlUInt vlImageGetSize();
+VTFLIB_API vlUInt vlImageGetMajorVersion(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetMinorVersion(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetSize(VLImage *pImage);
 
-VTFLIB_API vlBool vlImageGetSupportsAuxCompression();
-VTFLIB_API vlShort vlImageGetAuxCompressionLevel();
-VTFLIB_API vlBool vlImageSetAuxCompressionLevel(vlShort sLevel);
-VTFLIB_API vlShort vlImageGetAuxCompressionMethod();
-VTFLIB_API vlBool vlImageSetAuxCompressionMethod(vlShort sMethod);
+VTFLIB_API vlBool vlImageGetSupportsAuxCompression(VLImage *pImage);
+VTFLIB_API vlShort vlImageGetAuxCompressionLevel(VLImage *pImage);
+VTFLIB_API vlBool vlImageSetAuxCompressionLevel(VLImage *pImage, vlShort sLevel);
+VTFLIB_API vlShort vlImageGetAuxCompressionMethod(VLImage *pImage);
+VTFLIB_API vlBool vlImageSetAuxCompressionMethod(VLImage *pImage, vlShort sMethod);
 
-VTFLIB_API vlUInt vlImageGetWidth();
-VTFLIB_API vlUInt vlImageGetHeight();
-VTFLIB_API vlUInt vlImageGetDepth();
+VTFLIB_API vlUInt vlImageGetWidth(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetHeight(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetDepth(VLImage *pImage);
 
-VTFLIB_API vlUInt vlImageGetFrameCount();
-VTFLIB_API vlUInt vlImageGetFaceCount();
-VTFLIB_API vlUInt vlImageGetMipmapCount();
+VTFLIB_API vlUInt vlImageGetFrameCount(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetFaceCount(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetMipmapCount(VLImage *pImage);
 
-VTFLIB_API vlUInt vlImageGetStartFrame();
-VTFLIB_API vlVoid vlImageSetStartFrame(vlUInt uiStartFrame);
+VTFLIB_API vlUInt vlImageGetStartFrame(VLImage *pImage);
+VTFLIB_API vlVoid vlImageSetStartFrame(VLImage *pImage, vlUInt uiStartFrame);
 
-VTFLIB_API vlUInt vlImageGetFlags();
-VTFLIB_API vlVoid vlImageSetFlags(vlUInt uiFlags);
+VTFLIB_API vlUInt vlImageGetFlags(VLImage *pImage);
+VTFLIB_API vlVoid vlImageSetFlags(VLImage *pImage, vlUInt uiFlags);
 
-VTFLIB_API vlBool vlImageGetFlag(VTFImageFlag ImageFlag);
-VTFLIB_API vlVoid vlImageSetFlag(VTFImageFlag ImageFlag, vlBool bState);
+VTFLIB_API vlBool vlImageGetFlag(VLImage *pImage, VTFImageFlag ImageFlag);
+VTFLIB_API vlVoid vlImageSetFlag(VLImage *pImage, VTFImageFlag ImageFlag, vlBool bState);
 
-VTFLIB_API vlSingle vlImageGetBumpmapScale();
-VTFLIB_API vlVoid vlImageSetBumpmapScale(vlSingle sBumpmapScale);
+VTFLIB_API vlSingle vlImageGetBumpmapScale(VLImage *pImage);
+VTFLIB_API vlVoid vlImageSetBumpmapScale(VLImage *pImage, vlSingle sBumpmapScale);
 
-VTFLIB_API vlVoid vlImageGetReflectivity(vlSingle *sX, vlSingle *sY, vlSingle *sZ);
-VTFLIB_API vlVoid vlImageSetReflectivity(vlSingle sX, vlSingle sY, vlSingle sZ);
+VTFLIB_API vlVoid vlImageGetReflectivity(VLImage *pImage, vlSingle *sX, vlSingle *sY, vlSingle *sZ);
+VTFLIB_API vlVoid vlImageSetReflectivity(VLImage *pImage, vlSingle sX, vlSingle sY, vlSingle sZ);
 
-VTFLIB_API VTFImageFormat vlImageGetFormat();
+VTFLIB_API VTFImageFormat vlImageGetFormat(VLImage *pImage);
 
-VTFLIB_API vlByte *vlImageGetData(vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel);
-VTFLIB_API vlVoid vlImageSetData(vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel, vlByte *lpData);
+VTFLIB_API vlByte *vlImageGetData(VLImage *pImage, vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel);
+VTFLIB_API vlVoid vlImageSetData(VLImage *pImage, vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel, vlByte *lpData);
 
 //
 // Thumbnail routines.
 //
 
-VTFLIB_API vlBool vlImageGetHasThumbnail();
+VTFLIB_API vlBool vlImageGetHasThumbnail(VLImage *pImage);
 
-VTFLIB_API vlUInt vlImageGetThumbnailWidth();
-VTFLIB_API vlUInt vlImageGetThumbnailHeight();
+VTFLIB_API vlUInt vlImageGetThumbnailWidth(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetThumbnailHeight(VLImage *pImage);
 
-VTFLIB_API VTFImageFormat vlImageGetThumbnailFormat();
+VTFLIB_API VTFImageFormat vlImageGetThumbnailFormat(VLImage *pImage);
 
-VTFLIB_API vlByte *vlImageGetThumbnailData();
-VTFLIB_API vlVoid vlImageSetThumbnailData(vlByte *lpData);
+VTFLIB_API vlByte *vlImageGetThumbnailData(VLImage *pImage);
+VTFLIB_API vlVoid vlImageSetThumbnailData(VLImage *pImage, vlByte *lpData);
 
 //
 // Resource routines.
 //
 
-VTFLIB_API vlBool vlImageGetSupportsResources();
+VTFLIB_API vlBool vlImageGetSupportsResources(VLImage *pImage);
 
-VTFLIB_API vlUInt vlImageGetResourceCount();
-VTFLIB_API vlUInt vlImageGetResourceType(vlUInt uiIndex);
-VTFLIB_API vlBool vlImageGetHasResource(vlUInt uiType);
+VTFLIB_API vlUInt vlImageGetResourceCount(VLImage *pImage);
+VTFLIB_API vlUInt vlImageGetResourceType(VLImage *pImage, vlUInt uiIndex);
+VTFLIB_API vlBool vlImageGetHasResource(VLImage *pImage, vlUInt uiType);
 
-VTFLIB_API vlVoid *vlImageGetResourceData(vlUInt uiType, vlUInt *uiSize);
-VTFLIB_API vlVoid *vlImageSetResourceData(vlUInt uiType, vlUInt uiSize, vlVoid *lpData);
+VTFLIB_API vlVoid *vlImageGetResourceData(VLImage *pImage, vlUInt uiType, vlUInt *uiSize);
+VTFLIB_API vlVoid *vlImageSetResourceData(VLImage *pImage, vlUInt uiType, vlUInt uiSize, vlVoid *lpData);
 
 //
 // Helper routines.
 //
 
-VTFLIB_API vlBool vlImageGenerateMipmaps(vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter MipmapFilter, vlBool bSRGB);
-VTFLIB_API vlBool vlImageGenerateAllMipmaps(VTFMipmapFilter MipmapFilter, vlBool bSRGB);
+VTFLIB_API vlBool vlImageGenerateMipmaps(VLImage *pImage, vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter MipmapFilter, vlBool bSRGB);
+VTFLIB_API vlBool vlImageGenerateAllMipmaps(VLImage *pImage, VTFMipmapFilter MipmapFilter, vlBool bSRGB);
 
-VTFLIB_API vlBool vlImageGenerateNormalMap(vlUInt uiFrame, VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult);
-VTFLIB_API vlBool vlImageGenerateAllNormalMaps(VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult);
+VTFLIB_API vlBool vlImageTruncateMipmaps(VLImage *pImage, vlUInt uiMipmapCount);
 
-VTFLIB_API vlBool vlImageTruncateMipmaps(vlUInt uiMipmapCount);
+VTFLIB_API vlBool vlImageGenerateThumbnail(VLImage *pImage, vlBool bSRGB);
 
-VTFLIB_API vlBool vlImageGenerateThumbnail(vlBool bSRGB);
+VTFLIB_API vlBool vlImageGenerateNormalMap(VLImage *pImage, vlUInt uiFrame, VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult);
+VTFLIB_API vlBool vlImageGenerateAllNormalMaps(VLImage *pImage, VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult);
 
-VTFLIB_API vlBool vlImageGenerateSphereMap();
+VTFLIB_API vlBool vlImageGenerateSphereMap(VLImage *pImage);
 
-VTFLIB_API vlBool vlImageComputeReflectivity();
+VTFLIB_API vlBool vlImageComputeReflectivity(VLImage *pImage);
 
 //
 // Conversion routines.
@@ -617,16 +607,17 @@ VTFLIB_API vlUInt vlImageComputeMipmapCount(vlUInt uiWidth, vlUInt uiHeight, vlU
 VTFLIB_API vlVoid vlImageComputeMipmapDimensions(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiDepth, vlUInt uiMipmapLevel, vlUInt *uiMipmapWidth, vlUInt *uiMipmapHeight, vlUInt *uiMipmapDepth);
 VTFLIB_API vlUInt vlImageComputeMipmapSize(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiDepth, vlUInt uiMipmapLevel, VTFImageFormat ImageFormat);
 
-VTFLIB_API vlBool vlImageConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat);
-VTFLIB_API vlBool vlImageConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat);
 
-VTFLIB_API vlBool vlImageConvert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat);
+VTFLIB_API vlBool vlImageConvertToRGBA8888(VLImage *pImage, vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat);
+VTFLIB_API vlBool vlImageConvertFromRGBA8888(VLImage *pImage, vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat);
+
+VTFLIB_API vlBool vlImageConvert(VLImage *pImage, vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat);
 VTFLIB_API vlBool vlImageIsFloatFormat(VTFImageFormat Format);
 
-VTFLIB_API vlBool vlImageResize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB);
-VTFLIB_API vlBool vlImageResizeRGBA32F(vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter);
+VTFLIB_API vlBool vlImageResize(VLImage *pImage, vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB);
+VTFLIB_API vlBool vlImageResizeRGBA32F(VLImage *pImage, vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter);
 
-VTFLIB_API vlBool vlImageConvertToDistanceField(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped);
+VTFLIB_API vlBool vlImageConvertToDistanceField(VLImage *pImage, vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped);
 
 VTFLIB_API vlVoid vlImageDilate(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight);
 VTFLIB_API vlVoid vlImageDilateRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt uiWidth, vlUInt uiHeight);
@@ -641,61 +632,73 @@ VTFLIB_API vlVoid vlImageFlipImageRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt u
 VTFLIB_API vlVoid vlImageMirrorImage(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight);
 
 //
+// VMT materials
+//
+
+typedef struct tagVLMaterial VLMaterial;
+
+//
 // Memory managment routines.
 //
 
-VTFLIB_API vlBool vlMaterialIsBound();
-VTFLIB_API vlBool vlBindMaterial(vlUInt uiMaterial);
+VTFLIB_API VLMaterial *vlCreateMaterial();
+VTFLIB_API vlVoid vlDeleteMaterial(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlCreateMaterial(vlUInt *uiMaterial);
-VTFLIB_API vlVoid vlDeleteMaterial(vlUInt uiMaterial);
+VTFLIB_API const vlChar *vlMaterialGetLastError(const VLMaterial *pMaterial);
+
+VTFLIB_API VMTParseMode vlMaterialGetParseMode(const VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialSetParseMode(VLMaterial *pMaterial, VMTParseMode ParseMode);
+
+VTFLIB_API vlVoid vlMaterialSetProc(VLMaterial *pMaterial, VLProc Proc, vlVoid *pProc);
+VTFLIB_API vlVoid *vlMaterialGetProc(const VLMaterial *pMaterial, VLProc Proc);
 
 //
 // Library routines.  (Basically class wrappers.)
 //
-VTFLIB_API vlBool vlMaterialCreate(const vlChar *cRoot);
-VTFLIB_API vlVoid vlMaterialDestroy();
 
-VTFLIB_API vlBool vlMaterialIsLoaded();
+VTFLIB_API vlBool vlMaterialCreate(VLMaterial *pMaterial, const vlChar *cRoot);
+VTFLIB_API vlVoid vlMaterialDestroy(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlMaterialLoad(const vlChar *cFileName);
-VTFLIB_API vlBool vlMaterialLoadLump(const vlVoid *lpData, vlUInt uiBufferSize);
-VTFLIB_API vlBool vlMaterialLoadProc(vlVoid *pUserData);
+VTFLIB_API vlBool vlMaterialIsLoaded(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlMaterialSave(const vlChar *cFileName);
-VTFLIB_API vlBool vlMaterialSaveLump(vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize);
-VTFLIB_API vlBool vlMaterialSaveProc(vlVoid *pUserData);
+VTFLIB_API vlBool vlMaterialLoad(VLMaterial *pMaterial, const vlChar *cFileName);
+VTFLIB_API vlBool vlMaterialLoadLump(VLMaterial *pMaterial, const vlVoid *lpData, vlUInt uiBufferSize);
+VTFLIB_API vlBool vlMaterialLoadProc(VLMaterial *pMaterial, vlVoid *pUserData);
+
+VTFLIB_API vlBool vlMaterialSave(VLMaterial *pMaterial, const vlChar *cFileName);
+VTFLIB_API vlBool vlMaterialSaveLump(VLMaterial *pMaterial, vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize);
+VTFLIB_API vlBool vlMaterialSaveProc(VLMaterial *pMaterial, vlVoid *pUserData);
 
 //
 // Node routines.
 //
 
-VTFLIB_API vlBool vlMaterialGetFirstNode();
-VTFLIB_API vlBool vlMaterialGetLastNode();
-VTFLIB_API vlBool vlMaterialGetNextNode();
-VTFLIB_API vlBool vlMaterialGetPreviousNode();
+VTFLIB_API vlBool vlMaterialGetFirstNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetLastNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetNextNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetPreviousNode(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlMaterialGetParentNode();
-VTFLIB_API vlBool vlMaterialGetChildNode(const vlChar *cName);
+VTFLIB_API vlBool vlMaterialGetParentNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetChildNode(VLMaterial *pMaterial, const vlChar *cName);
 
-VTFLIB_API const vlChar *vlMaterialGetNodeName();
-VTFLIB_API vlVoid vlMaterialSetNodeName(const vlChar *cName);
+VTFLIB_API const vlChar *vlMaterialGetNodeName(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeName(VLMaterial *pMaterial, const vlChar *cName);
 
-VTFLIB_API VMTNodeType vlMaterialGetNodeType();
+VTFLIB_API VMTNodeType vlMaterialGetNodeType(VLMaterial *pMaterial);
 
-VTFLIB_API const vlChar *vlMaterialGetNodeString();
-VTFLIB_API vlVoid vlMaterialSetNodeString(const vlChar *cValue);
+VTFLIB_API const vlChar *vlMaterialGetNodeString(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeString(VLMaterial *pMaterial, const vlChar *cValue);
 
-VTFLIB_API vlUInt vlMaterialGetNodeInteger();
-VTFLIB_API vlVoid vlMaterialSetNodeInteger(vlUInt iValue);
+VTFLIB_API vlUInt vlMaterialGetNodeInteger(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeInteger(VLMaterial *pMaterial, vlUInt iValue);
 
-VTFLIB_API vlFloat vlMaterialGetNodeSingle();
-VTFLIB_API vlVoid vlMaterialSetNodeSingle(vlFloat sValue);
+VTFLIB_API vlFloat vlMaterialGetNodeSingle(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeSingle(VLMaterial *pMaterial, vlFloat sValue);
 
-VTFLIB_API vlVoid vlMaterialAddNodeGroup(const vlChar *cName);
-VTFLIB_API vlVoid vlMaterialAddNodeString(const vlChar *cName, const vlChar *cValue);
-VTFLIB_API vlVoid vlMaterialAddNodeInteger(const vlChar *cName, vlUInt iValue);
-VTFLIB_API vlVoid vlMaterialAddNodeSingle(const vlChar *cName, vlFloat sValue);
+VTFLIB_API vlVoid vlMaterialAddNodeGroup(VLMaterial *pMaterial, const vlChar *cName);
+VTFLIB_API vlVoid vlMaterialAddNodeString(VLMaterial *pMaterial, const vlChar *cName, const vlChar *cValue);
+VTFLIB_API vlVoid vlMaterialAddNodeInteger(VLMaterial *pMaterial, const vlChar *cName, vlUInt iValue);
+VTFLIB_API vlVoid vlMaterialAddNodeSingle(VLMaterial *pMaterial, const vlChar *cName, vlFloat sValue);
 
 #ifdef __cplusplus
 }
@@ -706,8 +709,54 @@ VTFLIB_API vlVoid vlMaterialAddNodeSingle(const vlChar *cName, vlFloat sValue);
 //
 
 #ifdef __cplusplus
+#include <string>
+
 namespace VTFLib
 {
+	namespace Diagnostics
+	{
+		//
+		// CError
+		//
+		class CError
+		{
+		private:
+			std::string sErrorMessage;
+
+		public:
+			CError() = default;
+
+			vlVoid Clear();
+			const vlChar *Get() const;
+
+			vlVoid SetFormatted(const vlChar *cFormat, ...);
+			vlVoid Set(const vlChar *cErrorMessage, vlBool bSystemError = vlFalse);
+		};
+	}
+
+	//
+	// SVLProcs
+	//
+	struct SVLProcs
+	{
+		PReadCloseProc pReadCloseProc = 0;
+		PReadOpenProc pReadOpenProc = 0;
+		PReadReadProc pReadReadProc = 0;
+		PReadSeekProc pReadSeekProc = 0;
+		PReadSizeProc pReadSizeProc = 0;
+		PReadTellProc pReadTellProc = 0;
+
+		PWriteCloseProc pWriteCloseProc = 0;
+		PWriteOpenProc pWriteOpenProc = 0;
+		PWriteWriteProc pWriteWriteProc = 0;
+		PWriteSeekProc pWriteSeekProc = 0;
+		PWriteSizeProc pWriteSizeProc = 0;
+		PWriteTellProc pWriteTellProc = 0;
+
+		vlVoid Set(VLProc Proc, vlVoid *pProc);
+		vlVoid *Get(VLProc Proc) const;
+	};
+
 	namespace IO
 	{
 		namespace Readers
@@ -886,6 +935,10 @@ namespace VTFLib
 		vlByte *lpAuxCompressionInfo;
 		vlUInt uiAuxCompressionInfoSize;
 
+		mutable Diagnostics::CError Error;
+		SVTFConvertOptions ConvertOptions;
+		SVLProcs Procs;
+
 	private:
 		vlBool ComputeAuxCompression(vlBool bForce);
 		vlVoid DestroyAuxCompression();
@@ -896,6 +949,17 @@ namespace VTFLib
 		CVTFFile(const CVTFFile &VTFFile, VTFImageFormat ImageFormat);
 
 		~CVTFFile();
+
+	public:
+		const vlChar *GetLastError() const;
+		Diagnostics::CError &GetError() const;
+
+		static vlVoid GetDefaultConvertOptions(SVTFConvertOptions &ConvertOptions);
+		const SVTFConvertOptions &GetConvertOptions() const;
+		vlVoid SetConvertOptions(const SVTFConvertOptions &ConvertOptions);
+
+		vlVoid SetProc(VLProc Proc, vlVoid *pProc);
+		vlVoid *GetProc(VLProc Proc) const;
 
 	public:
 		vlBool Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames = 1, vlUInt uiFaces = 1, vlUInt uiSlices = 1, VTFImageFormat ImageFormat = IMAGE_FORMAT_RGBA8888, vlBool bThumbnail = vlTrue, vlBool bMipmaps = vlTrue, vlBool bNullImageData = vlFalse);
@@ -1012,7 +1076,7 @@ namespace VTFLib
 	public:
 		static SVTFImageFormatInfo const &GetImageFormatInfo(VTFImageFormat ImageFormat);
 		
-		static vlBool IsHeaderValid(const SVTFHeader &Header);
+		static vlBool IsHeaderValid(const SVTFHeader &Header, Diagnostics::CError *pError = 0);
 
 		static vlUInt ComputeImageSize(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiDepth, VTFImageFormat ImageFormat);
 		static vlUInt ComputeImageSize(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiDepth, vlUInt uiMipmaps, VTFImageFormat ImageFormat);
@@ -1025,22 +1089,22 @@ namespace VTFLib
 		vlUInt ComputeDataOffset(vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel, VTFImageFormat ImageFormat) const;
 
 	public:
-		static vlBool ConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat);
-		static vlBool ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat);
-		static vlBool Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat);
+		static vlBool ConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, const SVTFConvertOptions *pConvertOptions = 0, Diagnostics::CError *pError = 0);
+		static vlBool ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, const SVTFConvertOptions *pConvertOptions = 0, Diagnostics::CError *pError = 0);
+		static vlBool Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat, const SVTFConvertOptions *pConvertOptions = 0, Diagnostics::CError *pError = 0);
 
 		static vlBool IsFloatFormat(VTFImageFormat Format);
 
-		static vlBool Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB);
+		static vlBool Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB, Diagnostics::CError *pError = 0);
 		static vlVoid Normalize(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight);
 		static vlVoid NormalizeRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt uiWidth, vlUInt uiHeight);
 
-		static vlBool ResizeRGBA32F(vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter);
+		static vlBool ResizeRGBA32F(vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, Diagnostics::CError *pError = 0);
 
 	private:
-		static vlBool DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat);
+		static vlBool DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, Diagnostics::CError *pError);
 
-		static vlBool CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat);
+		static vlBool CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, Diagnostics::CError *pError);
 
 	public:
 		static vlVoid CorrectImageGamma(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight, vlSingle sGammaCorrection);
@@ -1055,7 +1119,7 @@ namespace VTFLib
 
 		static vlBool ConvertToDistanceField(vlByte* lpSourceRGBA8888, vlByte* lpDestRGBA8888,
 			vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight,
-			vlSingle sSpread, vlByte bThreshold, vlBool* pbClipped);
+			vlSingle sSpread, vlByte bThreshold, vlBool* pbClipped, Diagnostics::CError *pError = 0);
 
 		static vlVoid Dilate(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight);
 		static vlVoid DilateRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt uiWidth, vlUInt uiHeight);
@@ -1069,6 +1133,10 @@ namespace VTFLib
 	private:
 		Nodes::CVMTGroupNode *Root;
 		vlUInt ParseErrorLine;
+
+		mutable Diagnostics::CError Error;
+		VMTParseMode ParseMode;
+		SVLProcs Procs;
 
 	public:
 		CVMTFile();
@@ -1102,6 +1170,14 @@ namespace VTFLib
 		Nodes::CVMTGroupNode *GetRoot() const;
 
 		vlUInt GetParseErrorLine() const;
+
+		const vlChar *GetLastError() const;
+
+		VMTParseMode GetParseMode() const;
+		vlBool SetParseMode(VMTParseMode ParseMode);
+
+		vlVoid SetProc(VLProc Proc, vlVoid *pProc);
+		vlVoid *GetProc(VLProc Proc) const;
 	};
 }
 #endif

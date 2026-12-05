@@ -13,6 +13,7 @@
 #define FILEWRITER_H
 
 #include "stdafx.h"
+#include "Error.h"
 #include "Writer.h"
 
 namespace VTFLib
@@ -24,6 +25,7 @@ namespace VTFLib
 			class CFileWriter : public IWriter
 			{
 			private:
+				Diagnostics::CError &Error;
 #ifdef _WIN32
 				HANDLE hFile;
 #else
@@ -32,7 +34,7 @@ namespace VTFLib
 				vlChar *cFileName;
 
 			public:
-				CFileWriter(const vlChar *cFileName);
+				CFileWriter(Diagnostics::CError &Error, const vlChar *cFileName);
 				~CFileWriter();
 
 			public:

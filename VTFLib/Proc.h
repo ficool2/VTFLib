@@ -63,30 +63,25 @@ typedef vlUInt (*PWriteTellProc) (vlVoid *);
 
 namespace VTFLib
 {
-	extern PReadCloseProc pReadCloseProc;
-	extern PReadOpenProc pReadOpenProc;
-	extern PReadReadProc pReadReadProc;
-	extern PReadSeekProc pReadSeekProc;
-	extern PReadSizeProc pReadSizeProc;
-	extern PReadTellProc pReadTellProc;
+	struct SVLProcs
+	{
+		PReadCloseProc pReadCloseProc = 0;
+		PReadOpenProc pReadOpenProc = 0;
+		PReadReadProc pReadReadProc = 0;
+		PReadSeekProc pReadSeekProc = 0;
+		PReadSizeProc pReadSizeProc = 0;
+		PReadTellProc pReadTellProc = 0;
 
-	extern PWriteCloseProc pWriteCloseProc;
-	extern PWriteOpenProc pWriteOpenProc;
-	extern PWriteWriteProc pWriteWriteProc;
-	extern PWriteSeekProc pWriteSeekProc;
-	extern PWriteSizeProc pWriteSizeProc;
-	extern PWriteTellProc pWriteTellProc;
+		PWriteCloseProc pWriteCloseProc = 0;
+		PWriteOpenProc pWriteOpenProc = 0;
+		PWriteWriteProc pWriteWriteProc = 0;
+		PWriteSeekProc pWriteSeekProc = 0;
+		PWriteSizeProc pWriteSizeProc = 0;
+		PWriteTellProc pWriteTellProc = 0;
+
+		vlVoid Set(VLProc Proc, vlVoid *pProc);
+		vlVoid *Get(VLProc Proc) const;
+	};
 }
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-VTFLIB_API vlVoid vlSetProc(VLProc Proc, vlVoid *pProc);
-VTFLIB_API vlVoid *vlGetProc(VLProc Proc);
-
-#ifdef __cplusplus
-}
-#endif
 
 #endif

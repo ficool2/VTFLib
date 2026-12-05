@@ -22,6 +22,8 @@
 
 #include "stdafx.h"
 
+#include <string>
+
 namespace VTFLib
 {
 	namespace Diagnostics
@@ -34,11 +36,10 @@ namespace VTFLib
 		class CError
 		{
 		private:
-			vlChar *cErrorMessage;
+			std::string sErrorMessage;
 
 		public:
-			CError();
-			~CError();
+			CError() = default;
 
 			//! Clear the error message buffer.
 			vlVoid Clear();

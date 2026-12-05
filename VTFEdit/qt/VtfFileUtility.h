@@ -42,6 +42,7 @@ namespace VTFEdit
 		bool ApplyDistanceAlpha(std::vector<vlByte *> &vImageData, vlUInt &uiWidth, vlUInt &uiHeight, const VtfOptions &Options);
 
 		SVTFCreateOptions GetCreateOptions(const VtfOptions &Options);
+		SVTFConvertOptions GetConvertOptions(const VtfOptions &Options);
 
 		void ApplyFlags(const VtfOptions &Options, VTFLib::CVTFFile *pVTFFile);
 

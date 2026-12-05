@@ -143,9 +143,9 @@ namespace VTFEdit
 			return QStringLiteral("%1").arg(uiValue, 8, 16, QLatin1Char('0')).toUpper();
 		}
 
-		QString lastErrorString()
+		QString errorString(const vlChar *cError)
 		{
-			return QString::fromLatin1(vlGetLastError());
+			return QString::fromLatin1(cError);
 		}
 
 		bool IsKeyValuesFileName(const QString &sFileName)
@@ -1154,7 +1154,8 @@ namespace VTFEdit
 					{
 						m_pVTFFile->Convert(m_pVTFFile->GetData(uiFrame, k, uiSlice, uiMipmap),
 							reinterpret_cast<vlByte *>(FaceBuffer.data()), uiFaceWidth, uiFaceHeight,
-							m_pVTFFile->GetDecodeFormat(), IMAGE_FORMAT_RGBA32323232F);
+							m_pVTFFile->GetDecodeFormat(), IMAGE_FORMAT_RGBA32323232F,
+							&m_pVTFFile->GetConvertOptions(), &m_pVTFFile->GetError());
 
 						blitCubemapFace(reinterpret_cast<const vlByte *>(FaceBuffer.data()),
 							reinterpret_cast<vlByte *>(m_DecodedFloatBuffer.data()),
@@ -1165,7 +1166,8 @@ namespace VTFEdit
 				{
 					m_pVTFFile->Convert(m_pVTFFile->GetData(uiFrame, uiFace, uiSlice, uiMipmap),
 						reinterpret_cast<vlByte *>(m_DecodedFloatBuffer.data()), uiWidth, uiHeight,
-						m_pVTFFile->GetDecodeFormat(), IMAGE_FORMAT_RGBA32323232F);
+						m_pVTFFile->GetDecodeFormat(), IMAGE_FORMAT_RGBA32323232F,
+							&m_pVTFFile->GetConvertOptions(), &m_pVTFFile->GetError());
 				}
 			}
 			else
@@ -1189,14 +1191,16 @@ namespace VTFEdit
 			m_DecodedBuffer.assign(
 				m_pVTFFile->ComputeImageSize(uiWidth, uiHeight, 1, IMAGE_FORMAT_RGBA8888), 0);
 
-			vlSetFloat(VTFLIB_FP16_HDR_EXPOSURE, sHDRExposure);
+			SVTFConvertOptions DisplayOptions = m_pVTFFile->GetConvertOptions();
+			DisplayOptions.sFP16HDRExposure = sHDRExposure;
 
 			// Decode image data.
 			if(bHdr)
 			{
 				m_pVTFFile->Convert(reinterpret_cast<vlByte *>(m_DecodedFloatBuffer.data()),
 					m_DecodedBuffer.data(), uiWidth, uiHeight,
-					IMAGE_FORMAT_RGBA32323232F, IMAGE_FORMAT_RGBA8888);
+					IMAGE_FORMAT_RGBA32323232F, IMAGE_FORMAT_RGBA8888,
+					&DisplayOptions, &m_pVTFFile->GetError());
 			}
 			else
 			{
@@ -1210,7 +1214,7 @@ namespace VTFEdit
 						m_pVTFFile->ConvertToRGBA8888(
 							m_pVTFFile->GetData(uiFrame, k, uiSlice, uiMipmap),
 							FaceBuffer.data(), uiFaceWidth, uiFaceHeight,
-							m_pVTFFile->GetDecodeFormat());
+							m_pVTFFile->GetDecodeFormat(), &DisplayOptions, &m_pVTFFile->GetError());
 
 						blitCubemapFace(FaceBuffer.data(), m_DecodedBuffer.data(),
 							uiFaceWidth, uiFaceHeight, uiWidth, k, 4);
@@ -1219,7 +1223,8 @@ namespace VTFEdit
 				else
 				{
 					m_pVTFFile->ConvertToRGBA8888(m_pVTFFile->GetData(uiFrame, uiFace, uiSlice, uiMipmap),
-						m_DecodedBuffer.data(), uiWidth, uiHeight, m_pVTFFile->GetDecodeFormat());
+						m_DecodedBuffer.data(), uiWidth, uiHeight, m_pVTFFile->GetDecodeFormat(),
+						&DisplayOptions, &m_pVTFFile->GetError());
 				}
 			}
 
@@ -1732,7 +1737,7 @@ namespace VTFEdit
 			{
 				QMessageBox::critical(this, QApplication::applicationName(),
 					tr("Failed to write the sprite sheet resource:\n%1")
-						.arg(QString::fromLatin1(vlGetLastError())));
+						.arg(errorString(m_pVTFFile->GetLastError())));
 				return;
 			}
 		}
@@ -1787,7 +1792,7 @@ namespace VTFEdit
 		if(!m_pVTFFile->TruncateMipmaps(static_cast<vlUInt>(iKeep)))
 		{
 			QMessageBox::critical(this, QApplication::applicationName(),
-				tr("Error removing mipmaps:\n%1").arg(QString::fromLatin1(vlGetLastError())));
+				tr("Error removing mipmaps:\n%1").arg(errorString(m_pVTFFile->GetLastError())));
 			return;
 		}
 
@@ -1980,7 +1985,7 @@ namespace VTFEdit
 		else
 		{
 			m_iVmtErrorLine = static_cast<int>(m_pVMTFile->GetParseErrorLine());
-			m_pStatusInfo1->setText(lastErrorString());
+			m_pStatusInfo1->setText(errorString(m_pVMTFile->GetLastError()));
 		}
 
 		return bResult != vlFalse;
@@ -1998,7 +2003,7 @@ namespace VTFEdit
 
 		return QMessageBox::warning(this, QApplication::applicationName(),
 			tr("\"%1\" has a syntax error:\n\n%2\n\nSave it anyway?")
-				.arg(documentTitle(pDocument), lastErrorString()),
+				.arg(documentTitle(pDocument), errorString(pDocument->pVMTFile->GetLastError())),
 			QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes;
 	}
 
@@ -2433,10 +2438,11 @@ namespace VTFEdit
 
 			if(!pVTFFile->Load(Path.constData()))
 			{
+				const QString sError = errorString(pVTFFile->GetLastError());
 				delete pVTFFile;
 
 				QMessageBox::critical(this, QApplication::applicationName(),
-					tr("Error loading VTF texture:\n\n%1").arg(lastErrorString()));
+					tr("Error loading VTF texture:\n\n%1").arg(sError));
 				return;
 			}
 
@@ -2508,7 +2514,7 @@ namespace VTFEdit
 			if(!pDocument->pVTFFile->Save(Path.constData()))
 			{
 				QMessageBox::critical(this, QApplication::applicationName(),
-					tr("Error saving VTF texture:\n\n%1").arg(lastErrorString()));
+					tr("Error saving VTF texture:\n\n%1").arg(errorString(pDocument->pVTFFile->GetLastError())));
 				return false;
 			}
 
@@ -2764,6 +2770,8 @@ namespace VTFEdit
 		SVTFCreateOptions VTFCreateOptions = VtfFileUtility::GetCreateOptions(m_Options);
 		VTFCreateOptions.ImageFormat = bHasAlpha ? m_Options.AlphaFormat : m_Options.NormalFormat;
 
+		pVTFFile->SetConvertOptions(VtfFileUtility::GetConvertOptions(m_Options));
+
 		const bool bCreated =
 			pVTFFile->Create(uiWidth, uiHeight, uiFrames, uiFaces, uiSlices, lpImageData, VTFCreateOptions,
 				bFloat ? IMAGE_FORMAT_RGBA32323232F : IMAGE_FORMAT_RGBA8888) != vlFalse;
@@ -2792,10 +2800,11 @@ namespace VTFEdit
 		}
 		else
 		{
+			const QString sError = errorString(pVTFFile->GetLastError());
 			delete pVTFFile;
 
 			QMessageBox::critical(this, QApplication::applicationName(),
-				tr("Error creating VTF texture:\n\n%1").arg(lastErrorString()));
+				tr("Error creating VTF texture:\n\n%1").arg(sError));
 		}
 	}
 
@@ -2818,7 +2827,8 @@ namespace VTFEdit
 		m_pVTFFile->Convert(
 			m_pVTFFile->GetData(static_cast<vlUInt>(m_pFrame->value()), static_cast<vlUInt>(m_pFace->value()),
 				static_cast<vlUInt>(m_pSlice->value()), static_cast<vlUInt>(m_pMipmap->value())),
-			ImageData.data(), uiWidth, uiHeight, m_pVTFFile->GetDecodeFormat(), DestFormat);
+			ImageData.data(), uiWidth, uiHeight, m_pVTFFile->GetDecodeFormat(), DestFormat,
+			&m_pVTFFile->GetConvertOptions(), &m_pVTFFile->GetError());
 
 		// DevIL likes image data upside down...
 		if(bFloat)
@@ -2869,7 +2879,8 @@ namespace VTFEdit
 				{
 					m_pVTFFile->Convert(
 						m_pVTFFile->GetData(i, j, k, static_cast<vlUInt>(m_pMipmap->value())),
-						ImageData.data(), uiWidth, uiHeight, m_pVTFFile->GetDecodeFormat(), DestFormat);
+						ImageData.data(), uiWidth, uiHeight, m_pVTFFile->GetDecodeFormat(), DestFormat,
+			&m_pVTFFile->GetConvertOptions(), &m_pVTFFile->GetError());
 
 					if(bFloat)
 					{
@@ -3455,7 +3466,7 @@ namespace VTFEdit
 			QMessageBox::critical(this, QApplication::applicationName(),
 				tr("Failed to convert the texture to version %1.%2:\n%3")
 					.arg(VTF_MAJOR_VERSION).arg(uiMinor)
-					.arg(QString::fromLatin1(vlGetLastError())));
+					.arg(errorString(m_pVTFFile->GetLastError())));
 
 			updateFileInfo();
 			return;
@@ -3741,7 +3752,7 @@ namespace VTFEdit
 		else
 		{
 			QMessageBox::critical(this, QApplication::applicationName(),
-				tr("Error validating VMT:\n\n%1").arg(lastErrorString()));
+				tr("Error validating VMT:\n\n%1").arg(errorString(m_pVMTFile != nullptr ? m_pVMTFile->GetLastError() : "")));
 		}
 
 		updateVmtErrorHighlight();
@@ -3749,9 +3760,16 @@ namespace VTFEdit
 
 	void MainWindow::onValidateStrict()
 	{
-		vlSetInteger(VTFLIB_VMT_PARSE_MODE, PARSE_MODE_STRICT);
+		if(m_pVMTFile == nullptr)
+		{
+			onValidateLoose();
+			return;
+		}
+
+		const VMTParseMode PreviousMode = m_pVMTFile->GetParseMode();
+		m_pVMTFile->SetParseMode(PARSE_MODE_STRICT);
 		onValidateLoose();
-		vlSetInteger(VTFLIB_VMT_PARSE_MODE, PARSE_MODE_LOOSE);
+		m_pVMTFile->SetParseMode(PreviousMode);
 	}
 
 	void MainWindow::onVmtEditorOptions()

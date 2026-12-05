@@ -13,6 +13,8 @@
 #define PROCWRITER_H
 
 #include "stdafx.h"
+#include "Error.h"
+#include "Proc.h"
 #include "Writer.h"
 
 namespace VTFLib
@@ -24,11 +26,13 @@ namespace VTFLib
 			class CProcWriter : public IWriter
 			{
 			private:
+				Diagnostics::CError &Error;
+				SVLProcs Procs;
 				vlBool bOpened;
 				vlVoid *pUserData;
 
 			public:
-				CProcWriter(vlVoid *pUserData);
+				CProcWriter(Diagnostics::CError &Error, const SVLProcs &Procs, vlVoid *pUserData);
 				~CProcWriter();
 
 			public:

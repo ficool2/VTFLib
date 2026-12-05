@@ -15,88 +15,87 @@
 
 using namespace VTFLib;
 
-//
-// vlImageBound()
-// Returns true if an image is bound, false otherwise.
-//
-VTFLIB_API vlBool vlImageIsBound()
+static inline CVTFFile *ToImage(VLImage *pImage)
 {
-	if(!bInitialized)
-	{
-		LastError.Set("VTFLib not initialized.");
-		return vlFalse;
-	}
-
-	return Image != 0;
+	return reinterpret_cast<CVTFFile *>(pImage);
 }
 
-//
-// vlBindImage()
-// Bind an image to operate on.
-// All library routines will use this image.
-//
-VTFLIB_API vlBool vlBindImage(vlUInt uiImage)
+static inline const CVTFFile *ToImage(const VLImage *pImage)
 {
-	if(!bInitialized)
-	{
-		LastError.Set("VTFLib not initialized.");
-		return vlFalse;
-	}
-
-	if(uiImage >= ImageVector->size() || (*ImageVector)[uiImage] == 0)
-	{
-		LastError.Set("Invalid image.");
-		return vlFalse;
-	}
-
-	if(Image == (*ImageVector)[uiImage])	// If it is already bound do nothing.
-		return vlTrue;
-
-	Image = (*ImageVector)[uiImage];
-
-	return vlTrue;
+	return reinterpret_cast<const CVTFFile *>(pImage);
 }
 
 //
 // vlCreateImage()
-// Create an image to work on.
+// Create an image handle.
 //
-VTFLIB_API vlBool vlCreateImage(vlUInt *uiImage)
+VTFLIB_API VLImage *vlCreateImage()
 {
-	if(!bInitialized)
+	try
 	{
-		LastError.Set("VTFLib not initialized.");
-		return vlFalse;
+		return reinterpret_cast<VLImage *>(new CVTFFile());
 	}
-
-	ImageVector->push_back(new CVTFFile());
-	*uiImage = (vlUInt)ImageVector->size() - 1;
-
-	return vlTrue;
+	catch(...)
+	{
+		return 0;
+	}
 }
 
 //
 // vlDeleteImage()
-// Delete an image and all resources associated with it.
+// Delete an image handle and all resources associated with it.
 //
-VTFLIB_API vlVoid vlDeleteImage(vlUInt uiImage)
+VTFLIB_API vlVoid vlDeleteImage(VLImage *pImage)
 {
-	if(!bInitialized)
-		return;
+	delete ToImage(pImage);
+}
 
-	if(uiImage >= ImageVector->size())
-		return;
+VTFLIB_API const vlChar *vlImageGetLastError(const VLImage *pImage)
+{
+	if(pImage == 0)
+		return "Invalid image handle.";
 
-	if((*ImageVector)[uiImage] == 0)
-		return;
+	return ToImage(pImage)->GetLastError();
+}
 
-	if((*ImageVector)[uiImage] == Image)
+VTFLIB_API vlVoid vlImageGetDefaultConvertOptions(SVTFConvertOptions *ConvertOptions)
+{
+	CVTFFile::GetDefaultConvertOptions(*ConvertOptions);
+}
+
+VTFLIB_API vlVoid vlImageGetConvertOptions(const VLImage *pImage, SVTFConvertOptions *ConvertOptions)
+{
+	if(pImage == 0)
 	{
-		Image = 0;
+		CVTFFile::GetDefaultConvertOptions(*ConvertOptions);
+		return;
 	}
 
-	delete (*ImageVector)[uiImage];
-	(*ImageVector)[uiImage] = 0;
+	*ConvertOptions = ToImage(pImage)->GetConvertOptions();
+}
+
+VTFLIB_API vlVoid vlImageSetConvertOptions(VLImage *pImage, const SVTFConvertOptions *ConvertOptions)
+{
+	if(pImage == 0)
+		return;
+
+	ToImage(pImage)->SetConvertOptions(*ConvertOptions);
+}
+
+VTFLIB_API vlVoid vlImageSetProc(VLImage *pImage, VLProc Proc, vlVoid *pProc)
+{
+	if(pImage == 0)
+		return;
+
+	ToImage(pImage)->SetProc(Proc, pProc);
+}
+
+VTFLIB_API vlVoid *vlImageGetProc(const VLImage *pImage, VLProc Proc)
+{
+	if(pImage == 0)
+		return 0;
+
+	return ToImage(pImage)->GetProc(Proc);
 }
 
 VTFLIB_API vlVoid vlImageCreateDefaultCreateStructure(SVTFCreateOptions *VTFCreateOptions)
@@ -141,513 +140,622 @@ VTFLIB_API vlVoid vlImageCreateDefaultCreateStructure(SVTFCreateOptions *VTFCrea
 	VTFCreateOptions->sAuxCompressionMethod = AUX_COMPRESSION_METHOD_DEFLATE;
 }
 
-VTFLIB_API vlBool vlImageCreate(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, VTFImageFormat ImageFormat, vlBool bThumbnail, vlBool bMipmaps, vlBool bNullImageData)
+VTFLIB_API vlBool vlImageCreate(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, VTFImageFormat ImageFormat, vlBool bThumbnail, vlBool bMipmaps, vlBool bNullImageData)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Create(uiWidth, uiHeight, uiFrames, uiFaces, uiSlices, ImageFormat, bThumbnail, bMipmaps, bNullImageData);
 }
 
-VTFLIB_API vlBool vlImageCreateSingle(vlUInt uiWidth, vlUInt uiHeight, vlByte *lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions)
+VTFLIB_API vlBool vlImageCreateSingle(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlByte *lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Create(uiWidth, uiHeight, lpImageDataRGBA8888, *VTFCreateOptions);
 }
 
-VTFLIB_API vlBool vlImageCreateMultiple(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions)
+VTFLIB_API vlBool vlImageCreateMultiple(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageDataRGBA8888, SVTFCreateOptions *VTFCreateOptions)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Create(uiWidth, uiHeight, uiFrames, uiFaces, uiSlices, lpImageDataRGBA8888, *VTFCreateOptions);
 }
 
-VTFLIB_API vlBool vlImageCreateMultipleEx(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageData, SVTFCreateOptions *VTFCreateOptions, VTFImageFormat SourceFormat)
+VTFLIB_API vlBool vlImageCreateMultipleEx(VLImage *pImage, vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt uiFaces, vlUInt uiSlices, vlByte **lpImageData, SVTFCreateOptions *VTFCreateOptions, VTFImageFormat SourceFormat)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Create(uiWidth, uiHeight, uiFrames, uiFaces, uiSlices, lpImageData, *VTFCreateOptions, SourceFormat);
 }
 
-VTFLIB_API vlVoid vlImageDestroy()
+VTFLIB_API vlVoid vlImageDestroy(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->Destroy();
 }
 
-VTFLIB_API vlBool vlImageIsLoaded()
+VTFLIB_API vlBool vlImageIsLoaded(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->IsLoaded();
 }
 
-VTFLIB_API vlBool vlImageLoad(const vlChar *cFileName, vlBool bHeaderOnly)
+VTFLIB_API vlBool vlImageLoad(VLImage *pImage, const vlChar *cFileName, vlBool bHeaderOnly)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Load(cFileName, bHeaderOnly);
 }
 
-VTFLIB_API vlBool vlImageLoadLump(const vlVoid *lpData, vlUInt uiBufferSize, vlBool bHeaderOnly)
+VTFLIB_API vlBool vlImageLoadLump(VLImage *pImage, const vlVoid *lpData, vlUInt uiBufferSize, vlBool bHeaderOnly)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Load(lpData, uiBufferSize, bHeaderOnly);
 }
 
-VTFLIB_API vlBool vlImageLoadProc(vlVoid *pUserData, vlBool bHeaderOnly)
+VTFLIB_API vlBool vlImageLoadProc(VLImage *pImage, vlVoid *pUserData, vlBool bHeaderOnly)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Load(pUserData, bHeaderOnly);
 }
 
-VTFLIB_API vlBool vlImageSave(const vlChar *cFileName)
+VTFLIB_API vlBool vlImageSave(VLImage *pImage, const vlChar *cFileName)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Save(cFileName);
 }
 
-VTFLIB_API vlBool vlImageSaveLump(vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize)
+VTFLIB_API vlBool vlImageSaveLump(VLImage *pImage, vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Save(lpData, uiBufferSize, *uiSize);
 }
 
-VTFLIB_API vlBool vlImageSaveProc(vlVoid *pUserData)
+VTFLIB_API vlBool vlImageSaveProc(VLImage *pImage, vlVoid *pUserData)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 	{
-		LastError.Set("No image bound.");
 		return vlFalse;
 	}
 
 	return Image->Save(pUserData);
 }
 
-VTFLIB_API vlUInt vlImageGetMajorVersion()
+VTFLIB_API vlUInt vlImageGetMajorVersion(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetMajorVersion();
 }
 
-VTFLIB_API vlUInt vlImageGetMinorVersion()
+VTFLIB_API vlUInt vlImageGetMinorVersion(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetMinorVersion();
 }
 
-VTFLIB_API vlUInt vlImageGetSize()
+VTFLIB_API vlUInt vlImageGetSize(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetSize();
 }
 
-VTFLIB_API vlBool vlImageGetSupportsAuxCompression()
+VTFLIB_API vlBool vlImageGetSupportsAuxCompression(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GetSupportsAuxCompression();
 }
 
-VTFLIB_API vlShort vlImageGetAuxCompressionLevel()
+VTFLIB_API vlShort vlImageGetAuxCompressionLevel(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return VTF_AUX_COMPRESSION_LEVEL_NONE;
 
 	return Image->GetAuxCompressionLevel();
 }
 
-VTFLIB_API vlBool vlImageSetAuxCompressionLevel(vlShort sLevel)
+VTFLIB_API vlBool vlImageSetAuxCompressionLevel(VLImage *pImage, vlShort sLevel)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->SetAuxCompressionLevel(sLevel);
 }
 
-VTFLIB_API vlShort vlImageGetAuxCompressionMethod()
+VTFLIB_API vlShort vlImageGetAuxCompressionMethod(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return AUX_COMPRESSION_METHOD_DEFLATE;
 
 	return Image->GetAuxCompressionMethod();
 }
 
-VTFLIB_API vlBool vlImageSetAuxCompressionMethod(vlShort sMethod)
+VTFLIB_API vlBool vlImageSetAuxCompressionMethod(VLImage *pImage, vlShort sMethod)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->SetAuxCompressionMethod(sMethod);
 }
 
-VTFLIB_API vlUInt vlImageGetHasImage()
+VTFLIB_API vlUInt vlImageGetHasImage(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GetHasImage();
 }
 
-VTFLIB_API vlUInt vlImageGetWidth()
+VTFLIB_API vlUInt vlImageGetWidth(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetWidth();
 }
 
-VTFLIB_API vlUInt vlImageGetHeight()
+VTFLIB_API vlUInt vlImageGetHeight(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetHeight();
 }
 
-VTFLIB_API vlUInt vlImageGetDepth()
+VTFLIB_API vlUInt vlImageGetDepth(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetDepth();
 }
 
-VTFLIB_API vlUInt vlImageGetFrameCount()
+VTFLIB_API vlUInt vlImageGetFrameCount(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetFrameCount();
 }
 
-VTFLIB_API vlUInt vlImageGetFaceCount()
+VTFLIB_API vlUInt vlImageGetFaceCount(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetFaceCount();
 }
 
-VTFLIB_API vlUInt vlImageGetMipmapCount()
+VTFLIB_API vlUInt vlImageGetMipmapCount(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetMipmapCount();
 }
 
-VTFLIB_API vlUInt vlImageGetStartFrame()
+VTFLIB_API vlUInt vlImageGetStartFrame(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetStartFrame();
 }
 
-VTFLIB_API vlVoid vlImageSetStartFrame(vlUInt uiStartFrame)
+VTFLIB_API vlVoid vlImageSetStartFrame(VLImage *pImage, vlUInt uiStartFrame)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetStartFrame(uiStartFrame);
 }
 
-VTFLIB_API vlUInt vlImageGetFlags()
+VTFLIB_API vlUInt vlImageGetFlags(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetFlags();
 }
 
-VTFLIB_API vlVoid vlImageSetFlags(vlUInt uiFlags)
+VTFLIB_API vlVoid vlImageSetFlags(VLImage *pImage, vlUInt uiFlags)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetFlags(uiFlags);
 }
 
-VTFLIB_API vlBool vlImageGetFlag(VTFImageFlag ImageFlag)
+VTFLIB_API vlBool vlImageGetFlag(VLImage *pImage, VTFImageFlag ImageFlag)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GetFlag(ImageFlag);
 }
 
-VTFLIB_API vlVoid vlImageSetFlag(VTFImageFlag ImageFlag, vlBool bState)
+VTFLIB_API vlVoid vlImageSetFlag(VLImage *pImage, VTFImageFlag ImageFlag, vlBool bState)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetFlag(ImageFlag, bState);
 }
 
-VTFLIB_API vlSingle vlImageGetBumpmapScale()
+VTFLIB_API vlSingle vlImageGetBumpmapScale(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0.0f;
 
 	return Image->GetBumpmapScale();
 }
 
-VTFLIB_API vlVoid vlImageSetBumpmapScale(vlSingle sBumpmapScale)
+VTFLIB_API vlVoid vlImageSetBumpmapScale(VLImage *pImage, vlSingle sBumpmapScale)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetBumpmapScale(sBumpmapScale);
 }
 
-VTFLIB_API vlVoid vlImageGetReflectivity(vlSingle *sX, vlSingle *sY, vlSingle *sZ)
+VTFLIB_API vlVoid vlImageGetReflectivity(VLImage *pImage, vlSingle *sX, vlSingle *sY, vlSingle *sZ)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->GetReflectivity(*sX, *sY, *sZ);
 }
 
-VTFLIB_API vlVoid vlImageSetReflectivity(vlSingle sX, vlSingle sY, vlSingle sZ)
+VTFLIB_API vlVoid vlImageSetReflectivity(VLImage *pImage, vlSingle sX, vlSingle sY, vlSingle sZ)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetReflectivity(sX, sY, sZ);
 }
 
-VTFLIB_API VTFImageFormat vlImageGetFormat()
+VTFLIB_API VTFImageFormat vlImageGetFormat(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return IMAGE_FORMAT_NONE;
 
 	return Image->GetFormat();
 }
 
-VTFLIB_API vlByte *vlImageGetData(vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel)
+VTFLIB_API vlByte *vlImageGetData(VLImage *pImage, vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetData(uiFrame, uiFace, uiSlice, uiMipmapLevel);
 }
 
-VTFLIB_API vlVoid vlImageSetData(vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel, vlByte *lpData)
+VTFLIB_API vlVoid vlImageSetData(VLImage *pImage, vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice, vlUInt uiMipmapLevel, vlByte *lpData)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetData(uiFrame, uiFace, uiSlice, uiMipmapLevel, lpData);
 }
 
-VTFLIB_API vlBool vlImageGetHasThumbnail()
+VTFLIB_API vlBool vlImageGetHasThumbnail(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GetHasThumbnail();
 }
 
-VTFLIB_API vlUInt vlImageGetThumbnailWidth()
+VTFLIB_API vlUInt vlImageGetThumbnailWidth(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetThumbnailWidth();
 }
 
-VTFLIB_API vlUInt vlImageGetThumbnailHeight()
+VTFLIB_API vlUInt vlImageGetThumbnailHeight(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetThumbnailHeight();
 }
 
-VTFLIB_API VTFImageFormat vlImageGetThumbnailFormat()
+VTFLIB_API VTFImageFormat vlImageGetThumbnailFormat(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return IMAGE_FORMAT_NONE;
 
 	return Image->GetThumbnailFormat();
 }
 
-VTFLIB_API vlByte *vlImageGetThumbnailData()
+VTFLIB_API vlByte *vlImageGetThumbnailData(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetThumbnailData();
 }
 
-VTFLIB_API vlVoid vlImageSetThumbnailData(vlByte *lpData)
+VTFLIB_API vlVoid vlImageSetThumbnailData(VLImage *pImage, vlByte *lpData)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return;
 
 	Image->SetThumbnailData(lpData);
 }
 
-VTFLIB_API vlBool vlImageGetSupportsResources()
+VTFLIB_API vlBool vlImageGetSupportsResources(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GetSupportsResources();
 }
 
-VTFLIB_API vlUInt vlImageGetResourceCount()
+VTFLIB_API vlUInt vlImageGetResourceCount(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetResourceCount();
 }
 
-VTFLIB_API vlUInt vlImageGetResourceType(vlUInt uiIndex)
+VTFLIB_API vlUInt vlImageGetResourceType(VLImage *pImage, vlUInt uiIndex)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetResourceType(uiIndex);
 }
 
-VTFLIB_API vlBool vlImageGetHasResource(vlUInt uiType)
+VTFLIB_API vlBool vlImageGetHasResource(VLImage *pImage, vlUInt uiType)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GetHasResource(uiType);
 }
 
-VTFLIB_API vlVoid *vlImageGetResourceData(vlUInt uiType, vlUInt *uiSize)
+VTFLIB_API vlVoid *vlImageGetResourceData(VLImage *pImage, vlUInt uiType, vlUInt *uiSize)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->GetResourceData(uiType, *uiSize);
 }
 
-VTFLIB_API vlVoid *vlImageSetResourceData(vlUInt uiType, vlUInt uiSize, vlVoid *lpData)
+VTFLIB_API vlVoid *vlImageSetResourceData(VLImage *pImage, vlUInt uiType, vlUInt uiSize, vlVoid *lpData)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return 0;
 
 	return Image->SetResourceData(uiType, uiSize, lpData);
 }
 
-VTFLIB_API vlBool vlImageGenerateMipmaps(vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter MipmapFilter, vlBool bSRGB)
+VTFLIB_API vlBool vlImageGenerateMipmaps(VLImage *pImage, vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter MipmapFilter, vlBool bSRGB)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GenerateMipmaps(uiFace, uiFrame, MipmapFilter, bSRGB);
 }
 
-VTFLIB_API vlBool vlImageGenerateAllMipmaps(VTFMipmapFilter MipmapFilter, vlBool bSRGB)
+VTFLIB_API vlBool vlImageGenerateAllMipmaps(VLImage *pImage, VTFMipmapFilter MipmapFilter, vlBool bSRGB)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GenerateMipmaps(MipmapFilter, bSRGB);
 }
 
-VTFLIB_API vlBool vlImageTruncateMipmaps(vlUInt uiMipmapCount)
+VTFLIB_API vlBool vlImageTruncateMipmaps(VLImage *pImage, vlUInt uiMipmapCount)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->TruncateMipmaps(uiMipmapCount);
 }
 
-VTFLIB_API vlBool vlImageGenerateThumbnail(vlBool bSRGB)
+VTFLIB_API vlBool vlImageGenerateThumbnail(VLImage *pImage, vlBool bSRGB)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GenerateThumbnail(bSRGB);
 }
 
-VTFLIB_API vlBool vlImageGenerateNormalMap(vlUInt uiFrame, VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult)
+VTFLIB_API vlBool vlImageGenerateNormalMap(VLImage *pImage, vlUInt uiFrame, VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GenerateNormalMap(uiFrame, KernelFilter, HeightConversionMethod, NormalAlphaResult);
 }
 
-VTFLIB_API vlBool vlImageGenerateAllNormalMaps(VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult)
+VTFLIB_API vlBool vlImageGenerateAllNormalMaps(VLImage *pImage, VTFKernelFilter KernelFilter, VTFHeightConversionMethod HeightConversionMethod, VTFNormalAlphaResult NormalAlphaResult)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GenerateNormalMap(KernelFilter, HeightConversionMethod, NormalAlphaResult);
 }
 
-VTFLIB_API vlBool vlImageGenerateSphereMap()
+VTFLIB_API vlBool vlImageGenerateSphereMap(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
 	return Image->GenerateSphereMap();
 }
 
-VTFLIB_API vlBool vlImageComputeReflectivity()
+VTFLIB_API vlBool vlImageComputeReflectivity(VLImage *pImage)
 {
+	CVTFFile *Image = ToImage(pImage);
+
 	if(Image == 0)
 		return vlFalse;
 
@@ -690,19 +798,19 @@ VTFLIB_API vlUInt vlImageComputeMipmapSize(vlUInt uiWidth, vlUInt uiHeight, vlUI
 	return CVTFFile::ComputeMipmapSize(uiWidth, uiHeight, uiDepth, uiMipmapLevel, ImageFormat);
 }
 
-VTFLIB_API vlBool vlImageConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat)
+VTFLIB_API vlBool vlImageConvertToRGBA8888(VLImage *pImage, vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat)
 {
-	return CVTFFile::ConvertToRGBA8888(lpSource, lpDest, uiWidth, uiHeight, SourceFormat);
+	return CVTFFile::ConvertToRGBA8888(lpSource, lpDest, uiWidth, uiHeight, SourceFormat, pImage ? &ToImage(pImage)->GetConvertOptions() : 0, pImage ? &ToImage(pImage)->GetError() : 0);
 }
 
-VTFLIB_API vlBool vlImageConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat)
+VTFLIB_API vlBool vlImageConvertFromRGBA8888(VLImage *pImage, vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat)
 {
-	return CVTFFile::ConvertFromRGBA8888(lpSource, lpDest, uiWidth, uiHeight, DestFormat);
+	return CVTFFile::ConvertFromRGBA8888(lpSource, lpDest, uiWidth, uiHeight, DestFormat, pImage ? &ToImage(pImage)->GetConvertOptions() : 0, pImage ? &ToImage(pImage)->GetError() : 0);
 }
 
-VTFLIB_API vlBool vlImageConvert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat)
+VTFLIB_API vlBool vlImageConvert(VLImage *pImage, vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat)
 {
-	return CVTFFile::Convert(lpSource, lpDest, uiWidth, uiHeight, SourceFormat, DestFormat);
+	return CVTFFile::Convert(lpSource, lpDest, uiWidth, uiHeight, SourceFormat, DestFormat, pImage ? &ToImage(pImage)->GetConvertOptions() : 0, pImage ? &ToImage(pImage)->GetError() : 0);
 }
 
 VTFLIB_API vlBool vlImageIsFloatFormat(VTFImageFormat Format)
@@ -710,19 +818,19 @@ VTFLIB_API vlBool vlImageIsFloatFormat(VTFImageFormat Format)
 	return CVTFFile::IsFloatFormat(Format);
 }
 
-VTFLIB_API vlBool vlImageResize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB)
+VTFLIB_API vlBool vlImageResize(VLImage *pImage, vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB)
 {
-	return CVTFFile::Resize(lpSourceRGBA8888, lpDestRGBA8888, uiSourceWidth, uiSourceHeight, uiDestWidth, uiDestHeight, ResizeFilter, bSRGB);
+	return CVTFFile::Resize(lpSourceRGBA8888, lpDestRGBA8888, uiSourceWidth, uiSourceHeight, uiDestWidth, uiDestHeight, ResizeFilter, bSRGB, pImage ? &ToImage(pImage)->GetError() : 0);
 }
 
-VTFLIB_API vlBool vlImageResizeRGBA32F(vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter)
+VTFLIB_API vlBool vlImageResizeRGBA32F(VLImage *pImage, vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter)
 {
-	return CVTFFile::ResizeRGBA32F(lpSourceRGBA32F, lpDestRGBA32F, uiSourceWidth, uiSourceHeight, uiDestWidth, uiDestHeight, ResizeFilter);
+	return CVTFFile::ResizeRGBA32F(lpSourceRGBA32F, lpDestRGBA32F, uiSourceWidth, uiSourceHeight, uiDestWidth, uiDestHeight, ResizeFilter, pImage ? &ToImage(pImage)->GetError() : 0);
 }
 
-VTFLIB_API vlBool vlImageConvertToDistanceField(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped)
+VTFLIB_API vlBool vlImageConvertToDistanceField(VLImage *pImage, vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped)
 {
-	return CVTFFile::ConvertToDistanceField(lpSourceRGBA8888, lpDestRGBA8888, uiSourceWidth, uiSourceHeight, uiDestWidth, uiDestHeight, sSpread, bThreshold, pbClipped);
+	return CVTFFile::ConvertToDistanceField(lpSourceRGBA8888, lpDestRGBA8888, uiSourceWidth, uiSourceHeight, uiDestWidth, uiDestHeight, sSpread, bThreshold, pbClipped, pImage ? &ToImage(pImage)->GetError() : 0);
 }
 
 VTFLIB_API vlVoid vlImageDilate(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight)
@@ -767,5 +875,5 @@ VTFLIB_API vlVoid vlImageFlipImageRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt u
 
 VTFLIB_API vlVoid vlImageMirrorImage(vlByte *lpImageDataRGBA8888, vlUInt uiWidth, vlUInt uiHeight)
 {
-	CVTFFile::FlipImage(lpImageDataRGBA8888, uiWidth, uiHeight);
+	CVTFFile::MirrorImage(lpImageDataRGBA8888, uiWidth, uiHeight);
 }

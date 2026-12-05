@@ -16,7 +16,7 @@
 using namespace VTFLib;
 using namespace VTFLib::IO::Readers;
 
-CProcReader::CProcReader(vlVoid *pUserData)
+CProcReader::CProcReader(Diagnostics::CError &Error, const SVLProcs &Procs, vlVoid *pUserData) : Error(Error), Procs(Procs)
 {
 	this->bOpened = vlFalse;
 	this->pUserData = pUserData;
@@ -36,21 +36,21 @@ vlBool CProcReader::Open()
 {
 	this->Close();
 
-	if(pReadOpenProc == 0)
+	if(this->Procs.pReadOpenProc == 0)
 	{
-		LastError.Set("pReadOpenProc not set.");
+		this->Error.Set("pReadOpenProc not set.");
 		return vlFalse;
 	}
 
 	if(this->bOpened)
 	{
-		LastError.Set("Reader already open.");
+		this->Error.Set("Reader already open.");
 		return vlFalse;
 	}
 
-	if(!pReadOpenProc(this->pUserData))
+	if(!this->Procs.pReadOpenProc(this->pUserData))
 	{
-		LastError.Set("Error opening file.");
+		this->Error.Set("Error opening file.");
 		return vlFalse;
 	}
 
@@ -61,14 +61,14 @@ vlBool CProcReader::Open()
 
 vlVoid CProcReader::Close()
 {
-	if(pReadCloseProc == 0)
+	if(this->Procs.pReadCloseProc == 0)
 	{
 		return;
 	}
 
 	if(this->bOpened)
 	{
-		pReadCloseProc(this->pUserData);
+		this->Procs.pReadCloseProc(this->pUserData);
 		this->bOpened = vlFalse;
 	}
 }
@@ -80,13 +80,13 @@ vlUInt CProcReader::GetStreamSize() const
 		return 0;
 	}
 
-	if(pReadSizeProc == 0)
+	if(this->Procs.pReadSizeProc == 0)
 	{
-		LastError.Set("pReadSizeProc not set.");
+		this->Error.Set("pReadSizeProc not set.");
 		return 0xffffffff;
 	}
 
-	return pReadSizeProc(this->pUserData);
+	return this->Procs.pReadSizeProc(this->pUserData);
 }
 
 vlUInt CProcReader::GetStreamPointer() const
@@ -96,13 +96,13 @@ vlUInt CProcReader::GetStreamPointer() const
 		return 0;
 	}
 
-	if(pReadTellProc == 0)
+	if(this->Procs.pReadTellProc == 0)
 	{
-		LastError.Set("pReadTellProc not set.");
+		this->Error.Set("pReadTellProc not set.");
 		return 0;
 	}
 
-	return pReadTellProc(this->pUserData);
+	return this->Procs.pReadTellProc(this->pUserData);
 }
 
 vlUInt CProcReader::Seek(vlLong lOffset, vlUInt uiMode)
@@ -112,13 +112,13 @@ vlUInt CProcReader::Seek(vlLong lOffset, vlUInt uiMode)
 		return 0;
 	}
 
-	if(pReadSeekProc == 0)
+	if(this->Procs.pReadSeekProc == 0)
 	{
-		LastError.Set("pReadSeekProc not set.");
+		this->Error.Set("pReadSeekProc not set.");
 		return 0;
 	}
 
-	return pReadSeekProc(lOffset, (VLSeekMode)uiMode, this->pUserData);
+	return this->Procs.pReadSeekProc(lOffset, (VLSeekMode)uiMode, this->pUserData);
 }
 
 vlBool CProcReader::Read(vlChar &cChar)
@@ -128,17 +128,17 @@ vlBool CProcReader::Read(vlChar &cChar)
 		return vlFalse;
 	}
 
-	if(pReadReadProc == 0)
+	if(this->Procs.pReadReadProc == 0)
 	{
-		LastError.Set("pReadReadProc not set.");
+		this->Error.Set("pReadReadProc not set.");
 		return vlFalse;
 	}
 
-	vlUInt uiBytesRead = pReadReadProc(&cChar, 1, this->pUserData);
+	vlUInt uiBytesRead = this->Procs.pReadReadProc(&cChar, 1, this->pUserData);
 
 	if(uiBytesRead == 0)
 	{
-		LastError.Set("pReadReadProc() failed.");
+		this->Error.Set("pReadReadProc() failed.");
 	}
 
 	return uiBytesRead == 1;
@@ -151,17 +151,17 @@ vlUInt CProcReader::Read(vlVoid *vData, vlUInt uiBytes)
 		return 0;
 	}
 
-	if(pReadReadProc == 0)
+	if(this->Procs.pReadReadProc == 0)
 	{
-		LastError.Set("pReadReadProc not set.");
+		this->Error.Set("pReadReadProc not set.");
 		return 0;
 	}
 
-	vlUInt uiBytesRead = pReadReadProc(vData, uiBytes, this->pUserData);
+	vlUInt uiBytesRead = this->Procs.pReadReadProc(vData, uiBytes, this->pUserData);
 
 	if(uiBytesRead == 0)
 	{
-		LastError.Set("pReadReadProc() failed.");
+		this->Error.Set("pReadReadProc() failed.");
 	}
 
 	return uiBytesRead;

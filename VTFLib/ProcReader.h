@@ -13,6 +13,8 @@
 #define PROCREADER_H
 
 #include "stdafx.h"
+#include "Error.h"
+#include "Proc.h"
 #include "Reader.h"
 
 namespace VTFLib
@@ -24,11 +26,13 @@ namespace VTFLib
 			class CProcReader : public IReader
 			{
 			private:
+				Diagnostics::CError &Error;
+				SVLProcs Procs;
 				vlBool bOpened;
 				vlVoid *pUserData;
 
 			public:
-				CProcReader(vlVoid *pUserData);
+				CProcReader(Diagnostics::CError &Error, const SVLProcs &Procs, vlVoid *pUserData);
 				~CProcReader();
 
 			public:

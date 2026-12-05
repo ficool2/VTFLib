@@ -42,8 +42,8 @@ vlBool bSilent = vlFalse;							// Don't display output.
 vlBool bPause = vlFalse;							// Don't pause the console.
 vlBool bHelp = vlFalse;								// Display help.
 
-vlUInt uiVTFImage;									// VTF image handle.
-vlUInt uiVMTMaterial;								// VMT material handle.
+VLImage *pVTFImage = 0;								// VTF image handle.
+VLMaterial *pVMTMaterial = 0;						// VMT material handle.
 ILuint uiDevILImage;								// DevIL image handle.
 
 VTFImageFormat AlphaFormat = IMAGE_FORMAT_DXT5;		// VTF image format for alpha textures.
@@ -688,14 +688,17 @@ int main(int argc, char* argv[])
 		return 2;
 	}
 
-	// Initialize VTFLib.
-	vlInitialize();
+	// Create the VTFLib handles.
+	pVTFImage = vlCreateImage();
+	pVMTMaterial = vlCreateMaterial();
 
-	vlCreateImage(&uiVTFImage);
-	vlBindImage(uiVTFImage);
-
-	vlCreateMaterial(&uiVMTMaterial);
-	vlBindMaterial(uiVMTMaterial);
+	if(pVTFImage == 0 || pVMTMaterial == 0)
+	{
+		Print("Error: out of memory.\n");
+		vlDeleteMaterial(pVMTMaterial);
+		vlDeleteImage(pVTFImage);
+		return 1;
+	}
 
 	// Initialize DevIL.
 	ilInit();
@@ -746,12 +749,12 @@ int main(int argc, char* argv[])
 
 	ilShutDown();
 
-	// Shutdown VTFLib.
-	vlDeleteMaterial(uiVMTMaterial);
+	// Free the VTFLib handles.
+	vlDeleteMaterial(pVMTMaterial);
+	pVMTMaterial = 0;
 
-	vlDeleteImage(uiVTFImage);
-
-	vlShutdown();
+	vlDeleteImage(pVTFImage);
+	pVTFImage = 0;
 
 	Print("%d/%d files completed.\n", uiCompleted, uiProcessed);
 
@@ -1092,9 +1095,9 @@ vlByte *LoadFrame(vlChar *lpInputFile, vlUInt *pWidth, vlUInt *pHeight, VTFImage
 
 		bClipped = vlFalse;
 
-		if(!vlImageConvertToDistanceField(lpSourceData, lpDistanceData, uiImageWidth, uiImageHeight, uiDestWidth, uiDestHeight, sDistanceAlphaSpread, bDistanceAlphaThreshold, &bClipped))
+		if(!vlImageConvertToDistanceField(pVTFImage, lpSourceData, lpDistanceData, uiImageWidth, uiImageHeight, uiDestWidth, uiDestHeight, sDistanceAlphaSpread, bDistanceAlphaThreshold, &bClipped))
 		{
-			Print("  Error creating distance field:\n%s\n\n", vlGetLastError());
+			Print("  Error creating distance field:\n%s\n\n", vlImageGetLastError(pVTFImage));
 			free(lpDistanceData);
 			free(lpSourceData);
 			return 0;
@@ -1137,9 +1140,9 @@ vlBool SaveTexture(vlChar *lpInputFile)
 	CreateOutputPath(lpVTFFile, lpInputFile, "vtf");
 
 	Print("  Writing %s...\n", lpVTFFile);
-	if(!vlImageSave(lpVTFFile))
+	if(!vlImageSave(pVTFImage, lpVTFFile))
 	{
-		Print(" Error creating vtf file:\n%s\n\n", vlGetLastError());
+		Print(" Error creating vtf file:\n%s\n\n", vlImageGetLastError(pVTFImage));
 		return vlFalse;
 	}
 	Print("  %s written.\n\n", lpVTFFile);
@@ -1165,9 +1168,9 @@ vlBool SaveTexture(vlChar *lpInputFile)
 			*strrchr(lpVMTBaseTexture, '.') = '\0';
 			strrpl(lpVMTBaseTexture, PATH_SEPARATOR, '/');
 
-			vlMaterialCreate(lpShader); // Create the root node.
-			vlMaterialGetFirstNode(); // Go to the root node.
-			vlMaterialAddNodeString("$basetexture", lpVMTBaseTexture); // Add a string node to the root node.
+			vlMaterialCreate(pVMTMaterial, lpShader); // Create the root node.
+			vlMaterialGetFirstNode(pVMTMaterial); // Go to the root node.
+			vlMaterialAddNodeString(pVMTMaterial, "$basetexture", lpVMTBaseTexture); // Add a string node to the root node.
 
 			// Add the custom parameters.
 			for(i = 0; i < uiParameterCount; i++)
@@ -1177,25 +1180,25 @@ vlBool SaveTexture(vlChar *lpInputFile)
 				if(sscanf(lpParameters[i][1], "%d%s", &iTest, cTest) == 1)
 				{
 					// We can interpet the string as an integer, assume it is one.
-					vlMaterialAddNodeInteger(lpParameters[i][0], iTest);
+					vlMaterialAddNodeInteger(pVMTMaterial, lpParameters[i][0], iTest);
 				}
 				else if(sscanf(lpParameters[i][1], "%f%s", &sTest, cTest) == 1)
 				{
 					// We can interpet the string as an single, assume it is one.
-					vlMaterialAddNodeSingle(lpParameters[i][0], sTest);
+					vlMaterialAddNodeSingle(pVMTMaterial, lpParameters[i][0], sTest);
 				}
 				else
 				{
 					// The string must be a string...
-					vlMaterialAddNodeString(lpParameters[i][0], lpParameters[i][1]);
+					vlMaterialAddNodeString(pVMTMaterial, lpParameters[i][0], lpParameters[i][1]);
 				}
 			}
 
 			// Write vmt file.
 			Print("  Writing %s...\n", lpVMTFile);
-			if(!vlMaterialSave(lpVMTFile))
+			if(!vlMaterialSave(pVMTMaterial, lpVMTFile))
 			{
-				Print("Error creating vmt file:\n%s\n\n", vlGetLastError());
+				Print("Error creating vmt file:\n%s\n\n", vlMaterialGetLastError(pVMTMaterial));
 				return vlFalse;
 			}
 			Print("  %s written.\n\n", lpVMTFile);
@@ -1269,9 +1272,9 @@ void ProcessAnimation()
 	Print(" Creating texture:\n");
 
 	CreateOptions.ImageFormat = ImageFormat;
-	if(!vlImageCreateMultipleEx(uiWidth, uiHeight, uiFrameCount, 1, 1, lpFrameData, &CreateOptions, SourceFormat))
+	if(!vlImageCreateMultipleEx(pVTFImage, uiWidth, uiHeight, uiFrameCount, 1, 1, lpFrameData, &CreateOptions, SourceFormat))
 	{
-		Print("  Error creating vtf file:\n%s\n\n", vlGetLastError());
+		Print("  Error creating vtf file:\n%s\n\n", vlImageGetLastError(pVTFImage));
 		goto cleanup;
 	}
 
@@ -1339,9 +1342,9 @@ void ProcessFile(vlChar *lpInputFile)
 
 		Print(" Creating texture:\n");
 
-		if(!vlImageCreateMultipleEx(uiImageWidth, uiImageHeight, 1, 1, 1, &lpSourceData, &CreateOptions, SourceFormat))
+		if(!vlImageCreateMultipleEx(pVTFImage, uiImageWidth, uiImageHeight, 1, 1, 1, &lpSourceData, &CreateOptions, SourceFormat))
 		{
-			Print("  Error creating vtf file:\n%s\n\n", vlGetLastError());
+			Print("  Error creating vtf file:\n%s\n\n", vlImageGetLastError(pVTFImage));
 			free(lpSourceData);
 			return;
 		}
@@ -1355,51 +1358,51 @@ void ProcessFile(vlChar *lpInputFile)
 	}
 	else
 	{
-		if(!vlImageLoad(lpInputFile, vlFalse))
+		if(!vlImageLoad(pVTFImage, lpInputFile, vlFalse))
 		{
-			Print(" Error loading input file:\n%s\n\n", vlGetLastError());
+			Print(" Error loading input file:\n%s\n\n", vlImageGetLastError(pVTFImage));
 			return;
 		}
 
 		Print(" Information:\n");
 
 		// Display input file info.
-		Print("  Version: v%u.%u\n", vlImageGetMajorVersion(), vlImageGetMinorVersion());
-		Print("  Size On Disk: %.2f KB\n", (vlSingle)vlImageGetSize() / 1024.0f);
-		Print("  Width: %u\n", vlImageGetWidth());
-		Print("  Height: %u\n", vlImageGetHeight());
-		Print("  Depth: %u\n", vlImageGetDepth());
-		Print("  Frames: %u\n", vlImageGetFrameCount());
-		Print("  Start Frame: %u\n", vlImageGetStartFrame());
-		Print("  Faces: %u\n", vlImageGetFaceCount());
-		Print("  Mipmaps: %u\n", vlImageGetMipmapCount());
-		if(vlImageGetSupportsAuxCompression() && vlImageGetAuxCompressionLevel() != VTF_AUX_COMPRESSION_LEVEL_NONE)
+		Print("  Version: v%u.%u\n", vlImageGetMajorVersion(pVTFImage), vlImageGetMinorVersion(pVTFImage));
+		Print("  Size On Disk: %.2f KB\n", (vlSingle)vlImageGetSize(pVTFImage) / 1024.0f);
+		Print("  Width: %u\n", vlImageGetWidth(pVTFImage));
+		Print("  Height: %u\n", vlImageGetHeight(pVTFImage));
+		Print("  Depth: %u\n", vlImageGetDepth(pVTFImage));
+		Print("  Frames: %u\n", vlImageGetFrameCount(pVTFImage));
+		Print("  Start Frame: %u\n", vlImageGetStartFrame(pVTFImage));
+		Print("  Faces: %u\n", vlImageGetFaceCount(pVTFImage));
+		Print("  Mipmaps: %u\n", vlImageGetMipmapCount(pVTFImage));
+		if(vlImageGetSupportsAuxCompression(pVTFImage) && vlImageGetAuxCompressionLevel(pVTFImage) != VTF_AUX_COMPRESSION_LEVEL_NONE)
 		{
-			Print("  Compression: %s, level %d\n", vlImageGetAuxCompressionMethod() == AUX_COMPRESSION_METHOD_ZSTD ? "Zstandard" : "deflate", vlImageGetAuxCompressionLevel());
+			Print("  Compression: %s, level %d\n", vlImageGetAuxCompressionMethod(pVTFImage) == AUX_COMPRESSION_METHOD_ZSTD ? "Zstandard" : "deflate", vlImageGetAuxCompressionLevel(pVTFImage));
 		}
-		Print("  Flags: %#.8x\n", vlImageGetFlags());
-		Print("  Bumpmap Scale: %.2f\n", vlImageGetBumpmapScale());
-		vlImageGetReflectivity(&sR, &sG, &sB);
+		Print("  Flags: %#.8x\n", vlImageGetFlags(pVTFImage));
+		Print("  Bumpmap Scale: %.2f\n", vlImageGetBumpmapScale(pVTFImage));
+		vlImageGetReflectivity(pVTFImage, &sR, &sG, &sB);
 		Print("  Reflectivity: %.2f, %.2f, %.2f\n", sR, sG, sB);
-		Print("  Format: %s\n\n", vlImageGetImageFormatInfo(vlImageGetFormat())->lpName);
-		Print("  Resources: %u\n", vlImageGetResourceCount());
+		Print("  Format: %s\n\n", vlImageGetImageFormatInfo(vlImageGetFormat(pVTFImage))->lpName);
+		Print("  Resources: %u\n", vlImageGetResourceCount(pVTFImage));
 
 		if(uiKeepMipmaps != 0)
 		{
 			Print(" Stripping mipmaps:\n");
 
-			if(uiKeepMipmaps < vlImageGetMipmapCount() && !vlImageTruncateMipmaps(uiKeepMipmaps))
+			if(uiKeepMipmaps < vlImageGetMipmapCount(pVTFImage) && !vlImageTruncateMipmaps(pVTFImage, uiKeepMipmaps))
 			{
-				Print(" Error stripping mipmaps:\n%s\n\n", vlGetLastError());
+				Print(" Error stripping mipmaps:\n%s\n\n", vlImageGetLastError(pVTFImage));
 				return;
 			}
 
 			CreateOutputPath(lpVTFFile, lpInputFile, "vtf");
 
 			Print("  Writing %s...\n", lpVTFFile);
-			if(!vlImageSave(lpVTFFile))
+			if(!vlImageSave(pVTFImage, lpVTFFile))
 			{
-				Print(" Error creating vtf file:\n%s\n\n", vlGetLastError());
+				Print(" Error creating vtf file:\n%s\n\n", vlImageGetLastError(pVTFImage));
 				return;
 			}
 			Print("  %s written.\n\n", lpVTFFile);
@@ -1423,13 +1426,13 @@ void ProcessFile(vlChar *lpInputFile)
 		}
 		else
 		{
-			DestFormat = (vlImageGetFlags() & (TEXTUREFLAGS_ONEBITALPHA | TEXTUREFLAGS_EIGHTBITALPHA)) ? IMAGE_FORMAT_RGBA8888 : IMAGE_FORMAT_RGB888;
+			DestFormat = (vlImageGetFlags(pVTFImage) & (TEXTUREFLAGS_ONEBITALPHA | TEXTUREFLAGS_EIGHTBITALPHA)) ? IMAGE_FORMAT_RGBA8888 : IMAGE_FORMAT_RGB888;
 		}
 
 		uiChannels = bFloat ? 4 * (vlUInt)sizeof(vlSingle) : (DestFormat == IMAGE_FORMAT_RGBA8888 ? 4 : 3);
 
 		// Alocate the required memory to convert the vtf to.
-		lpImageData = malloc(vlImageComputeImageSize(vlImageGetWidth(), vlImageGetHeight(), 1, 1, DestFormat));
+		lpImageData = malloc(vlImageComputeImageSize(vlImageGetWidth(pVTFImage), vlImageGetHeight(pVTFImage), 1, 1, DestFormat));
 
 		if(lpImageData == 0)
 		{
@@ -1438,21 +1441,21 @@ void ProcessFile(vlChar *lpInputFile)
 		}
 
 		// Convert the .vtf.
-		if(!vlImageConvert(vlImageGetData(0, 0, 0, 0), lpImageData, vlImageGetWidth(), vlImageGetHeight(), vlImageGetFormat(), DestFormat))
+		if(!vlImageConvert(pVTFImage, vlImageGetData(pVTFImage, 0, 0, 0, 0), lpImageData, vlImageGetWidth(pVTFImage), vlImageGetHeight(pVTFImage), vlImageGetFormat(pVTFImage), DestFormat))
 		{
 			free(lpImageData);
 
-			Print(" Error converting input file:\n%s\n\n", vlGetLastError());
+			Print(" Error converting input file:\n%s\n\n", vlImageGetLastError(pVTFImage));
 			return;
 		}
 
 		// DevIL likes the image data upside down.
-		FlipImage(lpImageData, vlImageGetWidth(), vlImageGetHeight(), uiChannels);
+		FlipImage(lpImageData, vlImageGetWidth(pVTFImage), vlImageGetHeight(pVTFImage), uiChannels);
 
 		// Create a new image with the converted image data in DevIL.
 		if(!ilTexImage(
-			vlImageGetWidth(),
-			vlImageGetHeight(), 
+			vlImageGetWidth(pVTFImage),
+			vlImageGetHeight(pVTFImage), 
 			1, 
 			bFloat ? 4 : (DestFormat == IMAGE_FORMAT_RGBA8888 ? 4 : 3),
 			bFloat || DestFormat == IMAGE_FORMAT_RGBA8888 ? IL_RGBA : IL_RGB, 

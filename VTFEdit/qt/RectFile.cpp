@@ -101,7 +101,7 @@ namespace VTFEdit
 			if(psError != nullptr)
 			{
 				const vlUInt uiLine = File.GetParseErrorLine();
-				const QString sMessage = QString::fromUtf8(vlGetLastError());
+				const QString sMessage = QString::fromUtf8(File.GetLastError());
 
 				*psError = uiLine != 0
 					? QCoreApplication::translate("RectFile", "Line %1: %2")

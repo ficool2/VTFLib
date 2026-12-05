@@ -15,25 +15,14 @@
 
 using namespace VTFLib::Diagnostics;
 
-CError::CError()
-{
-	this->cErrorMessage = 0;
-}
-
-CError::~CError()
-{
-	delete []this->cErrorMessage;
-}
-
 vlVoid CError::Clear()
 {
-	delete []this->cErrorMessage;
-	this->cErrorMessage = 0;
+	this->sErrorMessage.clear();
 }
 
 const vlChar *CError::Get() const
 {
-	return this->cErrorMessage != 0 ? this->cErrorMessage : "";
+	return this->sErrorMessage.c_str();
 }
 
 vlVoid CError::SetFormatted(const vlChar *cFormat, ...)
@@ -42,7 +31,7 @@ vlVoid CError::SetFormatted(const vlChar *cFormat, ...)
 
 	va_list ArgumentList;
 	va_start(ArgumentList, cFormat);
-	vsprintf(cBuffer, cFormat, ArgumentList);
+	vsnprintf(cBuffer, sizeof(cBuffer), cFormat, ArgumentList);
 	va_end(ArgumentList);
 
 	this->Set(cBuffer, vlFalse);
@@ -59,25 +48,24 @@ vlVoid CError::Set(const vlChar *cErrorMessage, vlBool bSystemError)
 
 		if(FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, uiLastError, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPSTR)&lpMessage, 0, NULL))
 		{
-			sprintf(cBuffer, "%s\n\nSystem Error: 0x%.8x:\n%s", cErrorMessage, uiLastError, lpMessage); 
+			snprintf(cBuffer, sizeof(cBuffer), "%s\n\nSystem Error: 0x%.8x:\n%s", cErrorMessage, uiLastError, lpMessage); 
 
 			LocalFree(lpMessage);
 		}
 		else
 		{
-			sprintf(cBuffer, "%s\n\nSystem Error: 0x%.8x.", cErrorMessage, uiLastError); 
+			snprintf(cBuffer, sizeof(cBuffer), "%s\n\nSystem Error: 0x%.8x.", cErrorMessage, uiLastError); 
 		}
 #else
 		vlUInt uiLastError = (vlUInt)errno;
 
-		sprintf(cBuffer, "%s\n\nSystem Error: 0x%.8x:\n%s", cErrorMessage, uiLastError, strerror(errno));
+		snprintf(cBuffer, sizeof(cBuffer), "%s\n\nSystem Error: 0x%.8x:\n%s", cErrorMessage, uiLastError, strerror(errno));
 #endif
 	}
 	else
 	{
-		sprintf(cBuffer, "%s", cErrorMessage); 
+		snprintf(cBuffer, sizeof(cBuffer), "%s", cErrorMessage); 
 	}
 	
-	this->cErrorMessage = new vlChar[strlen(cBuffer) + 1];
-	strcpy(this->cErrorMessage, cBuffer);
+	this->sErrorMessage = cBuffer;
 }

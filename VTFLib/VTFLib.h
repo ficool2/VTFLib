@@ -104,96 +104,19 @@
 #include "VTFFile.h"
 #include "VMTFile.h"
 
-#include <vector>
 
-namespace VTFLib
-{
-	typedef std::vector<VTFLib::CVTFFile *> CImageVector;
-	typedef std::vector<VTFLib::CVMTFile *> CMaterialVector;
-
-	extern vlBool bInitialized;
-	extern Diagnostics::CError LastError;
-
-	extern CVTFFile *Image;
-	extern CImageVector *ImageVector;
-
-	extern CVMTFile *Material;
-	extern CMaterialVector *MaterialVector;
-
-	extern vlUInt uiDXTQuality;
-
-	extern vlSingle sLuminanceWeightR;
-	extern vlSingle sLuminanceWeightG;
-	extern vlSingle sLuminanceWeightB;
-
-	extern vlUShort uiBlueScreenMaskR;
-	extern vlUShort uiBlueScreenMaskG;
-	extern vlUShort uiBlueScreenMaskB;
-
-	extern vlUShort uiBlueScreenClearR;
-	extern vlUShort uiBlueScreenClearG;
-	extern vlUShort uiBlueScreenClearB;
-
-	extern vlSingle sFP16HDRExposure;
-
-	extern vlUInt uiVMTParseMode;
-}
-
-#define VL_VERSION			232			//!< VTFLib version as integer
-#define VL_VERSION_STRING	"2.3.2"		//!< VTFLib version as string
+#define VL_VERSION			300			//!< VTFLib version as integer
+#define VL_VERSION_STRING	"3.0.0"		//!< VTFLib version as string
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-typedef enum tagVTFLibOption
-{
-	VTFLIB_LUMINANCE_WEIGHT_R,
-	VTFLIB_LUMINANCE_WEIGHT_G,
-	VTFLIB_LUMINANCE_WEIGHT_B,
-
-	VTFLIB_BLUESCREEN_MASK_R,
-	VTFLIB_BLUESCREEN_MASK_G,
-	VTFLIB_BLUESCREEN_MASK_B,
-
-	VTFLIB_BLUESCREEN_CLEAR_R,
-	VTFLIB_BLUESCREEN_CLEAR_G,
-	VTFLIB_BLUESCREEN_CLEAR_B,
-
-	VTFLIB_FP16_HDR_EXPOSURE,
-
-	VTFLIB_VMT_PARSE_MODE
-} VTFLibOption;
 
 //! Return the VTFLib version as an integer.
 VTFLIB_API vlUInt vlGetVersion();
 
 //! Return the VTFLib version as a string.
 VTFLIB_API const vlChar *vlGetVersionString();
-
-//! Return the last error message as a string.
-VTFLIB_API const vlChar *vlGetLastError();
-
-//! Initialisation function
-VTFLIB_API vlBool vlInitialize();
-
-//! Shutdown function
-VTFLIB_API vlVoid vlShutdown();
-
-//! Return the specified option.
-VTFLIB_API vlBool vlGetBoolean(VTFLibOption Option);
-//! Set the specified option.
-VTFLIB_API vlVoid vlSetBoolean(VTFLibOption Option, vlBool bValue);
-
-//! Return the specified option.
-VTFLIB_API vlInt vlGetInteger(VTFLibOption Option);
-//! Set the specified option.
-VTFLIB_API vlVoid vlSetInteger(VTFLibOption Option, vlInt iValue);
-
-//! Return the specified option.
-VTFLIB_API vlSingle vlGetFloat(VTFLibOption Option);
-//! Set the specified option.
-VTFLIB_API vlVoid vlSetFloat(VTFLibOption Option, vlSingle sValue);
 
 #ifdef __cplusplus
 }

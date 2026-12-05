@@ -15,7 +15,7 @@
 using namespace VTFLib;
 using namespace VTFLib::IO::Readers;
 
-CFileReader::CFileReader(const vlChar *cFileName)
+CFileReader::CFileReader(Diagnostics::CError &Error, const vlChar *cFileName) : Error(Error)
 {
 	this->hFile = NULL;
 
@@ -46,7 +46,7 @@ vlBool CFileReader::Open()
 	{
 		this->hFile = NULL;
 
-		LastError.Set("Error opening file.", vlTrue);
+		this->Error.Set("Error opening file.", vlTrue);
 
 		return vlFalse;
 	}
@@ -55,7 +55,7 @@ vlBool CFileReader::Open()
 
 	if(this->hFile == NULL)
 	{
-		LastError.Set("Error opening file.", vlTrue);
+		this->Error.Set("Error opening file.", vlTrue);
 
 		return vlFalse;
 	}
@@ -130,7 +130,7 @@ vlUInt CFileReader::Seek(vlLong lOffset, vlUInt uiMode)
 #else
 	if(fseek(this->hFile, lOffset, (int)uiMode) != 0)
 	{
-		LastError.Set("fseek() failed.", vlTrue);
+		this->Error.Set("fseek() failed.", vlTrue);
 	}
 
 	return this->GetStreamPointer();
@@ -149,14 +149,14 @@ vlBool CFileReader::Read(vlChar &cChar)
 #ifdef _WIN32
 	if(!ReadFile(this->hFile, &cChar, 1, &ulBytesRead, NULL))
 	{
-		LastError.Set("ReadFile() failed.", vlTrue);
+		this->Error.Set("ReadFile() failed.", vlTrue);
 	}
 #else
 	ulBytesRead = fread(&cChar, 1, 1, this->hFile);
 
 	if(ulBytesRead != 1 && ferror(this->hFile))
 	{
-		LastError.Set("fread() failed.", vlTrue);
+		this->Error.Set("fread() failed.", vlTrue);
 	}
 #endif
 
@@ -175,14 +175,14 @@ vlUInt CFileReader::Read(vlVoid *vData, vlUInt uiBytes)
 #ifdef _WIN32
 	if(!ReadFile(this->hFile, vData, uiBytes, &ulBytesRead, NULL))
 	{
-		LastError.Set("ReadFile() failed.", vlTrue);
+		this->Error.Set("ReadFile() failed.", vlTrue);
 	}
 #else
 	ulBytesRead = fread(vData, 1, uiBytes, this->hFile);
 
 	if(ulBytesRead != uiBytes && ferror(this->hFile))
 	{
-		LastError.Set("fread() failed.", vlTrue);
+		this->Error.Set("fread() failed.", vlTrue);
 	}
 #endif
 

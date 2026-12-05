@@ -154,7 +154,7 @@ namespace
 
 vlBool CVTFFile::ConvertToDistanceField(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888,
 	vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight,
-	vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped)
+	vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped, Diagnostics::CError *pError)
 {
 	const int nWidth = static_cast<int>(uiSourceWidth);
 	const int nHeight = static_cast<int>(uiSourceHeight);
@@ -168,7 +168,8 @@ vlBool CVTFFile::ConvertToDistanceField(vlByte *lpSourceRGBA8888, vlByte *lpDest
 
 	if(nWidth <= 0 || nHeight <= 0 || nDestWidth <= 0 || nDestHeight <= 0)
 	{
-		LastError.Set("Invalid distance field dimensions.");
+		if(pError != nullptr)
+			pError->Set("Invalid distance field dimensions.");
 		return vlFalse;
 	}
 

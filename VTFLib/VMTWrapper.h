@@ -18,63 +18,70 @@
 extern "C" {
 #endif
 
+typedef struct tagVLMaterial VLMaterial;
+
 //
 // Memory managment routines.
 //
 
-VTFLIB_API vlBool vlMaterialIsBound();
-VTFLIB_API vlBool vlBindMaterial(vlUInt uiMaterial);
+VTFLIB_API VLMaterial *vlCreateMaterial();
+VTFLIB_API vlVoid vlDeleteMaterial(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlCreateMaterial(vlUInt *uiMaterial);
-VTFLIB_API vlVoid vlDeleteMaterial(vlUInt uiMaterial);
+VTFLIB_API const vlChar *vlMaterialGetLastError(const VLMaterial *pMaterial);
+
+VTFLIB_API VMTParseMode vlMaterialGetParseMode(const VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialSetParseMode(VLMaterial *pMaterial, VMTParseMode ParseMode);
+
+VTFLIB_API vlVoid vlMaterialSetProc(VLMaterial *pMaterial, VLProc Proc, vlVoid *pProc);
+VTFLIB_API vlVoid *vlMaterialGetProc(const VLMaterial *pMaterial, VLProc Proc);
 
 //
 // Library routines.  (Basically class wrappers.)
 //
 
-VTFLIB_API vlBool vlMaterialCreate(const vlChar *cRoot);
-VTFLIB_API vlVoid vlMaterialDestroy();
+VTFLIB_API vlBool vlMaterialCreate(VLMaterial *pMaterial, const vlChar *cRoot);
+VTFLIB_API vlVoid vlMaterialDestroy(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlMaterialIsLoaded();
+VTFLIB_API vlBool vlMaterialIsLoaded(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlMaterialLoad(const vlChar *cFileName);
-VTFLIB_API vlBool vlMaterialLoadLump(const vlVoid *lpData, vlUInt uiBufferSize);
-VTFLIB_API vlBool vlMaterialLoadProc(vlVoid *pUserData);
+VTFLIB_API vlBool vlMaterialLoad(VLMaterial *pMaterial, const vlChar *cFileName);
+VTFLIB_API vlBool vlMaterialLoadLump(VLMaterial *pMaterial, const vlVoid *lpData, vlUInt uiBufferSize);
+VTFLIB_API vlBool vlMaterialLoadProc(VLMaterial *pMaterial, vlVoid *pUserData);
 
-VTFLIB_API vlBool vlMaterialSave(const vlChar *cFileName);
-VTFLIB_API vlBool vlMaterialSaveLump(vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize);
-VTFLIB_API vlBool vlMaterialSaveProc(vlVoid *pUserData);
+VTFLIB_API vlBool vlMaterialSave(VLMaterial *pMaterial, const vlChar *cFileName);
+VTFLIB_API vlBool vlMaterialSaveLump(VLMaterial *pMaterial, vlVoid *lpData, vlUInt uiBufferSize, vlUInt *uiSize);
+VTFLIB_API vlBool vlMaterialSaveProc(VLMaterial *pMaterial, vlVoid *pUserData);
 
 //
 // Node routines.
 //
 
-VTFLIB_API vlBool vlMaterialGetFirstNode();
-VTFLIB_API vlBool vlMaterialGetLastNode();
-VTFLIB_API vlBool vlMaterialGetNextNode();
-VTFLIB_API vlBool vlMaterialGetPreviousNode();
+VTFLIB_API vlBool vlMaterialGetFirstNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetLastNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetNextNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetPreviousNode(VLMaterial *pMaterial);
 
-VTFLIB_API vlBool vlMaterialGetParentNode();
-VTFLIB_API vlBool vlMaterialGetChildNode(const vlChar *cName);
+VTFLIB_API vlBool vlMaterialGetParentNode(VLMaterial *pMaterial);
+VTFLIB_API vlBool vlMaterialGetChildNode(VLMaterial *pMaterial, const vlChar *cName);
 
-VTFLIB_API const vlChar *vlMaterialGetNodeName();
-VTFLIB_API vlVoid vlMaterialSetNodeName(const vlChar *cName);
+VTFLIB_API const vlChar *vlMaterialGetNodeName(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeName(VLMaterial *pMaterial, const vlChar *cName);
 
-VTFLIB_API VMTNodeType vlMaterialGetNodeType();
+VTFLIB_API VMTNodeType vlMaterialGetNodeType(VLMaterial *pMaterial);
 
-VTFLIB_API const vlChar *vlMaterialGetNodeString();
-VTFLIB_API vlVoid vlMaterialSetNodeString(const vlChar *cValue);
+VTFLIB_API const vlChar *vlMaterialGetNodeString(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeString(VLMaterial *pMaterial, const vlChar *cValue);
 
-VTFLIB_API vlUInt vlMaterialGetNodeInteger();
-VTFLIB_API vlVoid vlMaterialSetNodeInteger(vlUInt iValue);
+VTFLIB_API vlUInt vlMaterialGetNodeInteger(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeInteger(VLMaterial *pMaterial, vlUInt iValue);
 
-VTFLIB_API vlFloat vlMaterialGetNodeSingle();
-VTFLIB_API vlVoid vlMaterialSetNodeSingle(vlFloat sValue);
+VTFLIB_API vlFloat vlMaterialGetNodeSingle(VLMaterial *pMaterial);
+VTFLIB_API vlVoid vlMaterialSetNodeSingle(VLMaterial *pMaterial, vlFloat sValue);
 
-VTFLIB_API vlVoid vlMaterialAddNodeGroup(const vlChar *cName);
-VTFLIB_API vlVoid vlMaterialAddNodeString(const vlChar *cName, const vlChar *cValue);
-VTFLIB_API vlVoid vlMaterialAddNodeInteger(const vlChar *cName, vlUInt iValue);
-VTFLIB_API vlVoid vlMaterialAddNodeSingle(const vlChar *cName, vlFloat sValue);
+VTFLIB_API vlVoid vlMaterialAddNodeGroup(VLMaterial *pMaterial, const vlChar *cName);
+VTFLIB_API vlVoid vlMaterialAddNodeString(VLMaterial *pMaterial, const vlChar *cName, const vlChar *cValue);
+VTFLIB_API vlVoid vlMaterialAddNodeInteger(VLMaterial *pMaterial, const vlChar *cName, vlUInt iValue);
+VTFLIB_API vlVoid vlMaterialAddNodeSingle(VLMaterial *pMaterial, const vlChar *cName, vlFloat sValue);
 
 #ifdef __cplusplus
 }

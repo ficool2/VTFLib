@@ -15,7 +15,7 @@
 using namespace VTFLib;
 using namespace VTFLib::IO::Writers;
 
-CMemoryWriter::CMemoryWriter(vlVoid *vData, vlUInt uiBufferSize)
+CMemoryWriter::CMemoryWriter(Diagnostics::CError &Error, vlVoid *vData, vlUInt uiBufferSize) : Error(Error)
 {
 	this->bOpened = vlFalse;
 
@@ -40,7 +40,7 @@ vlBool CMemoryWriter::Open()
 {
 	if(vData == 0)
 	{
-		LastError.Set("Memory stream is null.");
+		this->Error.Set("Memory stream is null.");
 		return vlFalse;
 	}
 
@@ -123,7 +123,7 @@ vlBool CMemoryWriter::Write(vlChar cChar)
 
 	if(this->uiPointer == this->uiBufferSize)
 	{
-		LastError.Set("End of memory stream.");
+		this->Error.Set("End of memory stream.");
 
 		return vlFalse;
 	}
@@ -158,7 +158,7 @@ vlUInt CMemoryWriter::Write(vlVoid *vData, vlUInt uiBytes)
 
 		this->uiPointer = this->uiBufferSize;
 
-		LastError.Set("End of memory stream.");
+		this->Error.Set("End of memory stream.");
 
 		return uiBytes;
 	}

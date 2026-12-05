@@ -16,7 +16,7 @@
 using namespace VTFLib;
 using namespace VTFLib::IO::Writers;
 
-CProcWriter::CProcWriter(vlVoid *pUserData)
+CProcWriter::CProcWriter(Diagnostics::CError &Error, const SVLProcs &Procs, vlVoid *pUserData) : Error(Error), Procs(Procs)
 {
 	this->bOpened = vlFalse;
 	this->pUserData = pUserData;
@@ -36,21 +36,21 @@ vlBool CProcWriter::Open()
 {
 	this->Close();
 
-	if(pWriteOpenProc == 0)
+	if(this->Procs.pWriteOpenProc == 0)
 	{
-		LastError.Set("pWriteOpenProc not set.");
+		this->Error.Set("pWriteOpenProc not set.");
 		return vlFalse;
 	}
 
 	if(this->bOpened)
 	{
-		LastError.Set("Writer already open.");
+		this->Error.Set("Writer already open.");
 		return vlFalse;
 	}
 
-	if(!pWriteOpenProc(this->pUserData))
+	if(!this->Procs.pWriteOpenProc(this->pUserData))
 	{
-		LastError.Set("Error opening file.");
+		this->Error.Set("Error opening file.");
 		return vlFalse;
 	}
 
@@ -61,14 +61,14 @@ vlBool CProcWriter::Open()
 
 vlVoid CProcWriter::Close()
 {
-	if(pWriteCloseProc == 0)
+	if(this->Procs.pWriteCloseProc == 0)
 	{
 		return;
 	}
 
 	if(this->bOpened)
 	{
-		pWriteCloseProc(this->pUserData);
+		this->Procs.pWriteCloseProc(this->pUserData);
 		this->bOpened = vlFalse;
 	}
 }
@@ -80,13 +80,13 @@ vlUInt CProcWriter::GetStreamSize() const
 		return 0;
 	}
 
-	if(pWriteSizeProc == 0)
+	if(this->Procs.pWriteSizeProc == 0)
 	{
-		LastError.Set("pWriteTellProc not set.");
+		this->Error.Set("pWriteTellProc not set.");
 		return 0xffffffff;
 	}
 
-	return pWriteSizeProc(this->pUserData);
+	return this->Procs.pWriteSizeProc(this->pUserData);
 }
 
 vlUInt CProcWriter::GetStreamPointer() const
@@ -96,13 +96,13 @@ vlUInt CProcWriter::GetStreamPointer() const
 		return 0;
 	}
 
-	if(pWriteTellProc == 0)
+	if(this->Procs.pWriteTellProc == 0)
 	{
-		LastError.Set("pWriteTellProc not set.");
+		this->Error.Set("pWriteTellProc not set.");
 		return 0;
 	}
 
-	return pWriteTellProc(this->pUserData);
+	return this->Procs.pWriteTellProc(this->pUserData);
 }
 
 vlUInt CProcWriter::Seek(vlLong lOffset, vlUInt uiMode)
@@ -112,13 +112,13 @@ vlUInt CProcWriter::Seek(vlLong lOffset, vlUInt uiMode)
 		return 0;
 	}
 
-	if(pWriteSeekProc == 0)
+	if(this->Procs.pWriteSeekProc == 0)
 	{
-		LastError.Set("pWriteSeekProc not set.");
+		this->Error.Set("pWriteSeekProc not set.");
 		return 0;
 	}
 
-	return pWriteSeekProc(lOffset, (VLSeekMode)uiMode, this->pUserData);
+	return this->Procs.pWriteSeekProc(lOffset, (VLSeekMode)uiMode, this->pUserData);
 }
 
 vlBool CProcWriter::Write(vlChar cChar)
@@ -128,17 +128,17 @@ vlBool CProcWriter::Write(vlChar cChar)
 		return vlFalse;
 	}
 
-	if(pWriteWriteProc == 0)
+	if(this->Procs.pWriteWriteProc == 0)
 	{
-		LastError.Set("pWriteWriteProc not set.");
+		this->Error.Set("pWriteWriteProc not set.");
 		return vlFalse;
 	}
 
-	vlUInt uiBytesWritten = pWriteWriteProc(&cChar, 1, this->pUserData);
+	vlUInt uiBytesWritten = this->Procs.pWriteWriteProc(&cChar, 1, this->pUserData);
 
 	if(uiBytesWritten == 0)
 	{
-		LastError.Set("pWriteWriteProc() failed.");
+		this->Error.Set("pWriteWriteProc() failed.");
 	}
 
 	return uiBytesWritten == 1;
@@ -151,17 +151,17 @@ vlUInt CProcWriter::Write(vlVoid *vData, vlUInt uiBytes)
 		return 0;
 	}
 
-	if(pWriteWriteProc == 0)
+	if(this->Procs.pWriteWriteProc == 0)
 	{
-		LastError.Set("pWriteWriteProc not set.");
+		this->Error.Set("pWriteWriteProc not set.");
 		return 0;
 	}
 
-	vlUInt uiBytesWritten = pWriteWriteProc(vData, uiBytes, this->pUserData);
+	vlUInt uiBytesWritten = this->Procs.pWriteWriteProc(vData, uiBytes, this->pUserData);
 
 	if(uiBytesWritten == 0)
 	{
-		LastError.Set("pWriteWriteProc() failed.");
+		this->Error.Set("pWriteWriteProc() failed.");
 	}
 
 	return uiBytesWritten;

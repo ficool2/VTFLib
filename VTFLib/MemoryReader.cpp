@@ -15,7 +15,7 @@
 using namespace VTFLib;
 using namespace VTFLib::IO::Readers;
 
-CMemoryReader::CMemoryReader(const vlVoid *vData, vlUInt uiBufferSize)
+CMemoryReader::CMemoryReader(Diagnostics::CError &Error, const vlVoid *vData, vlUInt uiBufferSize) : Error(Error)
 {
 	this->bOpened = vlFalse;
 	this->uiPointer = 0;
@@ -38,7 +38,7 @@ vlBool CMemoryReader::Open()
 {
 	if(vData == 0)
 	{
-		LastError.Set("Memory stream is null.");
+		this->Error.Set("Memory stream is null.");
 		return vlFalse;
 	}
 
@@ -120,7 +120,7 @@ vlBool CMemoryReader::Read(vlChar &cChar)
 
 	if(this->uiPointer == this->uiBufferSize)
 	{
-		LastError.Set("End of memory stream.");
+		this->Error.Set("End of memory stream.");
 
 		return vlFalse;
 	}
@@ -151,7 +151,7 @@ vlUInt CMemoryReader::Read(vlVoid *vData, vlUInt uiBytes)
 
 		this->uiPointer = this->uiBufferSize;
 
-		LastError.Set("End of memory stream.");
+		this->Error.Set("End of memory stream.");
 
 		return uiBytes;
 	}

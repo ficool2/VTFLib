@@ -21,11 +21,14 @@ CVMTFile::CVMTFile()
 {
 	this->Root = 0;
 	this->ParseErrorLine = 0;
+	this->ParseMode = PARSE_MODE_LOOSE;
 }
 
 CVMTFile::CVMTFile(const CVMTFile &VMTFile)
 {
 	this->ParseErrorLine = VMTFile.ParseErrorLine;
+	this->ParseMode = VMTFile.ParseMode;
+	this->Procs = VMTFile.Procs;
 
 	if(VMTFile.Root == 0)
 	{
@@ -40,6 +43,38 @@ CVMTFile::CVMTFile(const CVMTFile &VMTFile)
 CVMTFile::~CVMTFile()
 {
 	delete this->Root;
+}
+
+const vlChar *CVMTFile::GetLastError() const
+{
+	return this->Error.Get();
+}
+
+VMTParseMode CVMTFile::GetParseMode() const
+{
+	return this->ParseMode;
+}
+
+vlBool CVMTFile::SetParseMode(VMTParseMode ParseMode)
+{
+	if(ParseMode < 0 || ParseMode >= PARSE_MODE_COUNT)
+	{
+		this->Error.Set("Invalid parse mode.");
+		return vlFalse;
+	}
+
+	this->ParseMode = ParseMode;
+	return vlTrue;
+}
+
+vlVoid CVMTFile::SetProc(VLProc Proc, vlVoid *pProc)
+{
+	this->Procs.Set(Proc, pProc);
+}
+
+vlVoid *CVMTFile::GetProc(VLProc Proc) const
+{
+	return this->Procs.Get(Proc);
 }
 
 vlBool CVMTFile::Create(const vlChar *cRoot)
@@ -63,28 +98,28 @@ vlBool CVMTFile::IsLoaded() const
 
 vlBool CVMTFile::Load(const vlChar *cFileName)
 {
-	IO::Readers::CFileReader Stream(cFileName);
+	IO::Readers::CFileReader Stream(this->Error, cFileName);
 
 	return this->Load(&Stream);
 }
 
 vlBool CVMTFile::Load(const vlVoid *lpData, vlUInt uiBufferSize)
 {
-	IO::Readers::CMemoryReader Stream(lpData, uiBufferSize);
+	IO::Readers::CMemoryReader Stream(this->Error, lpData, uiBufferSize);
 
 	return this->Load(&Stream);
 }
 
 vlBool CVMTFile::Load(vlVoid *pUserData)
 {
-	IO::Readers::CProcReader Stream(pUserData);
+	IO::Readers::CProcReader Stream(this->Error, this->Procs, pUserData);
 
 	return this->Load(&Stream);
 }
 
 vlBool CVMTFile::Save(const vlChar *cFileName) const
 {
-	IO::Writers::CFileWriter Stream(cFileName);
+	IO::Writers::CFileWriter Stream(this->Error, cFileName);
 
 	return this->Save(&Stream);
 }
@@ -93,7 +128,7 @@ vlBool CVMTFile::Save(vlVoid *lpData, vlUInt uiBufferSize, vlUInt &uiSize) const
 {
 	uiSize = 0;
 
-	IO::Writers::CMemoryWriter MemoryWriter = IO::Writers::CMemoryWriter(lpData, uiBufferSize);
+	IO::Writers::CMemoryWriter MemoryWriter(this->Error, lpData, uiBufferSize);
 
 	vlBool bResult = this->Save(&MemoryWriter);
 
@@ -104,7 +139,7 @@ vlBool CVMTFile::Save(vlVoid *lpData, vlUInt uiBufferSize, vlUInt &uiSize) const
 
 vlBool CVMTFile::Save(vlVoid *pUserData) const
 {
-	IO::Writers::CProcWriter Stream(pUserData);
+	IO::Writers::CProcWriter Stream(this->Error, this->Procs, pUserData);
 
 	return this->Save(&Stream);
 }
@@ -561,12 +596,13 @@ class CParser
 {
 private:
 	CTokenizer *Tokenizer;
+	VMTParseMode ParseMode;
 
 	// Line to blame for the last error (0 blames the token instead)
 	vlUInt uiErrorLine;
 
 public:
-	CParser(CTokenizer *Tokenizer) : Tokenizer(Tokenizer), uiErrorLine(0)
+	CParser(CTokenizer *Tokenizer, VMTParseMode ParseMode) : Tokenizer(Tokenizer), ParseMode(ParseMode), uiErrorLine(0)
 	{
 
 	}
@@ -601,7 +637,7 @@ public:
 		// We *may* have a group, parse it.
 		this->Parse(Group);
 
-		if(uiVMTParseMode == PARSE_MODE_LOOSE)
+		if(this->ParseMode == PARSE_MODE_LOOSE)
 		{
 			while(vlTrue)
 			{
@@ -822,7 +858,7 @@ vlBool CVMTFile::Load(IO::Readers::IReader *Reader)
 
 	CByteTokenizer ByteTokenizer = CByteTokenizer(Reader);
 	CTokenizer Tokenizer = CTokenizer(&ByteTokenizer);
-	CParser Parser = CParser(&Tokenizer);
+	CParser Parser = CParser(&Tokenizer, this->ParseMode);
 
 	this->ParseErrorLine = 0;
 
@@ -840,7 +876,7 @@ vlBool CVMTFile::Load(IO::Readers::IReader *Reader)
 		}
 
 		this->ParseErrorLine = uiLine;
-		LastError.SetFormatted("Error parsing material on line %u (%s).", uiLine, cErrorMessage);
+		this->Error.SetFormatted("Error parsing material on line %u (%s).", uiLine, cErrorMessage);
 	}
 
 	Reader->Close();
@@ -872,7 +908,7 @@ vlBool CVMTFile::Load(IO::Readers::IReader *Reader)
 	}
 	catch(...)
 	{
-		LastError.Set("Error parsing material.");
+		this->Error.Set("Error parsing material.");
 	}
 
 	Reader->Close();
@@ -1073,7 +1109,7 @@ vlBool CVMTFile::Save(IO::Writers::IWriter *Writer) const
 {
 	if(this->Root == 0)
 	{
-		LastError.Set("No material loaded.");
+		this->Error.Set("No material loaded.");
 		return vlFalse;
 	}
 

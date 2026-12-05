@@ -13,6 +13,7 @@
 #define MEMORYWRITER_H
 
 #include "stdafx.h"
+#include "Error.h"
 #include "Writer.h"
 
 namespace VTFLib
@@ -24,6 +25,7 @@ namespace VTFLib
 			class CMemoryWriter : public IWriter
 			{
 			private:
+				Diagnostics::CError &Error;
 				vlBool bOpened;
 
 				vlVoid *vData;
@@ -33,7 +35,7 @@ namespace VTFLib
 				vlUInt uiLength;
 
 			public:
-				CMemoryWriter(vlVoid *vData, vlUInt uiBufferSize);
+				CMemoryWriter(Diagnostics::CError &Error, vlVoid *vData, vlUInt uiBufferSize);
 				~CMemoryWriter();
 
 			public:

@@ -13,6 +13,7 @@
 #define MEMORYREADER_H
 
 #include "stdafx.h"
+#include "Error.h"
 #include "Reader.h"
 
 namespace VTFLib
@@ -24,6 +25,7 @@ namespace VTFLib
 			class CMemoryReader : public IReader
 			{
 			private:
+				Diagnostics::CError &Error;
 				vlBool bOpened;
 
 				const vlVoid *vData;
@@ -32,7 +34,7 @@ namespace VTFLib
 				vlUInt uiPointer;
 
 			public:
-				CMemoryReader(const vlVoid *vData, vlUInt uiBufferSize);
+				CMemoryReader(Diagnostics::CError &Error, const vlVoid *vData, vlUInt uiBufferSize);
 				~CMemoryReader();
 
 			public:

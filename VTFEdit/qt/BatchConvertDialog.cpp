@@ -363,6 +363,8 @@ namespace VTFEdit
 					{
 						VTFCreateOptions.ImageFormat = bHasAlpha ? m_pOptions->AlphaFormat : m_pOptions->NormalFormat;
 
+						VTFFile.SetConvertOptions(VtfFileUtility::GetConvertOptions(*m_pOptions));
+
 						const bool bCreated = VTFFile.Create(uiWidth, uiHeight, static_cast<vlUInt>(vImageData.size()),
 							1, 1, &vImageData[0], VTFCreateOptions,
 							bFloat ? IMAGE_FORMAT_RGBA32323232F : IMAGE_FORMAT_RGBA8888) != vlFalse;
@@ -389,13 +391,13 @@ namespace VTFEdit
 							else
 							{
 								log(tr("Error writing %1.%2").arg(sName,
-									QString::fromLatin1(vlGetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
+									QString::fromLatin1(VTFFile.GetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
 							}
 						}
 						else
 						{
 							log(tr("Error creating %1.%2").arg(sName,
-								QString::fromLatin1(vlGetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
+								QString::fromLatin1(VTFFile.GetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
 						}
 					}
 
@@ -448,10 +450,11 @@ namespace VTFEdit
 										+ QLatin1Char('.') + m_pFromVTFFormat->currentText()));
 
 								if(!VTFFile.Convert(VTFFile.GetData(uiFrame, uiFace, uiSlice, 0),
-									ImageData.data(), uiWidth, uiHeight, VTFFile.GetDecodeFormat(), DestFormat))
+									ImageData.data(), uiWidth, uiHeight, VTFFile.GetDecodeFormat(), DestFormat,
+									&VTFFile.GetConvertOptions(), &VTFFile.GetError()))
 								{
 									log(tr("Error converting %1.%2").arg(sName,
-										QString::fromLatin1(vlGetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
+										QString::fromLatin1(VTFFile.GetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
 									continue;
 								}
 
@@ -490,7 +493,7 @@ namespace VTFEdit
 				else
 				{
 					log(tr("Error loading %1.%2").arg(sName,
-						QString::fromLatin1(vlGetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
+						QString::fromLatin1(VTFFile.GetLastError()).replace(QLatin1Char('\n'), QLatin1Char(' '))), LogRed);
 				}
 
 				log(tr("%1 processed.").arg(sName), LogGray);

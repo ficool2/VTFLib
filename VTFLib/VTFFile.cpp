@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 #include <type_traits>
 #include <vector>
 
@@ -52,6 +53,8 @@ CVTFFile::CVTFFile()
 	this->lpAuxCompressedData = 0;
 	this->lpAuxCompressionInfo = 0;
 	this->uiAuxCompressionInfoSize = 0;
+
+	CVTFFile::GetDefaultConvertOptions(this->ConvertOptions);
 }
 
 //
@@ -75,6 +78,9 @@ CVTFFile::CVTFFile(const CVTFFile &VTFFile)
 	this->lpAuxCompressedData = 0;
 	this->lpAuxCompressionInfo = 0;
 	this->uiAuxCompressionInfoSize = 0;
+
+	this->ConvertOptions = VTFFile.ConvertOptions;
+	this->Procs = VTFFile.Procs;
 
 	if(VTFFile.IsLoaded())
 	{
@@ -121,6 +127,9 @@ CVTFFile::CVTFFile(const CVTFFile &VTFFile, VTFImageFormat ImageFormat)
 	this->lpAuxCompressedData = 0;
 	this->lpAuxCompressionInfo = 0;
 	this->uiAuxCompressionInfoSize = 0;
+
+	this->ConvertOptions = VTFFile.ConvertOptions;
+	this->Procs = VTFFile.Procs;
 
 	if(VTFFile.IsLoaded())
 	{
@@ -190,7 +199,7 @@ CVTFFile::CVTFFile(const CVTFFile &VTFFile, VTFImageFormat ImageFormat)
 
 							//this->ConvertToRGBA8888(VTFFile.GetData(i, j, k, l), lpImageData, uiMipmapWidth, uiMipmapHeight, VTFFile.GetFormat());
 							//this->ConvertFromRGBA8888(lpImageData, this->GetData(i, j, k, l), uiMipmapWidth, uiMipmapHeight, this->GetFormat());
-							this->Convert(VTFFile.GetData(i, j, k, l), this->GetData(i, j, k, l), uiMipmapWidth, uiMipmapHeight, VTFFile.GetFormat(), this->GetFormat());
+							this->Convert(VTFFile.GetData(i, j, k, l), this->GetData(i, j, k, l), uiMipmapWidth, uiMipmapHeight, VTFFile.GetFormat(), this->GetFormat(), &this->ConvertOptions, &this->Error);
 						}
 					}
 				}
@@ -216,6 +225,53 @@ CVTFFile::~CVTFFile()
 	this->Destroy();
 }
 
+const vlChar *CVTFFile::GetLastError() const
+{
+	return this->Error.Get();
+}
+
+Diagnostics::CError &CVTFFile::GetError() const
+{
+	return this->Error;
+}
+
+vlVoid CVTFFile::GetDefaultConvertOptions(SVTFConvertOptions &ConvertOptions)
+{
+	ConvertOptions.sLuminanceWeightR = 0.299f;
+	ConvertOptions.sLuminanceWeightG = 0.587f;
+	ConvertOptions.sLuminanceWeightB = 0.114f;
+
+	ConvertOptions.uiBlueScreenMaskR = 0x0000;
+	ConvertOptions.uiBlueScreenMaskG = 0x0000;
+	ConvertOptions.uiBlueScreenMaskB = 0xffff;
+
+	ConvertOptions.uiBlueScreenClearR = 0x0000;
+	ConvertOptions.uiBlueScreenClearG = 0x0000;
+	ConvertOptions.uiBlueScreenClearB = 0x0000;
+
+	ConvertOptions.sFP16HDRExposure = 2.0f;
+}
+
+const SVTFConvertOptions &CVTFFile::GetConvertOptions() const
+{
+	return this->ConvertOptions;
+}
+
+vlVoid CVTFFile::SetConvertOptions(const SVTFConvertOptions &ConvertOptions)
+{
+	this->ConvertOptions = ConvertOptions;
+}
+
+vlVoid CVTFFile::SetProc(VLProc Proc, vlVoid *pProc)
+{
+	this->Procs.Set(Proc, pProc);
+}
+
+vlVoid *CVTFFile::GetProc(VLProc Proc) const
+{
+	return this->Procs.Get(Proc);
+}
+
 //
 // Create()
 // Creates a VTF file of the specified format and size.  Image data and other
@@ -232,31 +288,31 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 
 	if(uiWidth == 0 || uiWidth > 0xffff)
 	{
-		LastError.SetFormatted("Invalid image width %u.  Width must be nonzero and no greater than %u.", uiWidth, 0xffff);
+		this->Error.SetFormatted("Invalid image width %u.  Width must be nonzero and no greater than %u.", uiWidth, 0xffff);
 		return vlFalse;
 	}
 
 	if(uiHeight == 0 || uiHeight > 0xffff)
 	{
-		LastError.SetFormatted("Invalid image height %u.  Height must be nonzero and no greater than %u.", uiHeight, 0xffff);
+		this->Error.SetFormatted("Invalid image height %u.  Height must be nonzero and no greater than %u.", uiHeight, 0xffff);
 		return vlFalse;
 	}
 
 	if(uiSlices == 0 || uiSlices > 0xffff)
 	{
-		LastError.SetFormatted("Invalid image depth %u.  Depth must be nonzero and no greater than %u.", uiSlices, 0xffff);
+		this->Error.SetFormatted("Invalid image depth %u.  Depth must be nonzero and no greater than %u.", uiSlices, 0xffff);
 		return vlFalse;
 	}
 
 	if(ImageFormat <= IMAGE_FORMAT_NONE || ImageFormat >= IMAGE_FORMAT_COUNT)
 	{
-		LastError.Set("Invalid image format.");
+		this->Error.Set("Invalid image format.");
 		return vlFalse;
 	}
 
 	if(!this->GetImageFormatInfo(ImageFormat).bIsSupported)
 	{
-		LastError.Set("Image format not supported.");
+		this->Error.Set("Image format not supported.");
 		return vlFalse;
 	}
 
@@ -264,25 +320,25 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 	if(this->GetImageFormatInfo(ImageFormat).bIsCompressed
 		&& ((uiWidth > 4 && (uiWidth % 4) != 0) || (uiHeight > 4 && (uiHeight % 4) != 0)))
 	{
-		LastError.SetFormatted("Invalid image size %ux%u.  Compressed formats require dimensions that are a multiple of four.", uiWidth, uiHeight);
+		this->Error.SetFormatted("Invalid image size %ux%u.  Compressed formats require dimensions that are a multiple of four.", uiWidth, uiHeight);
 		return vlFalse;
 	}
 
 	if(uiFrames < 1 || uiFrames > 0xffff)
 	{
-		LastError.SetFormatted("Invalid image frame count %u.", uiFrames);
+		this->Error.SetFormatted("Invalid image frame count %u.", uiFrames);
 		return vlFalse;
 	}
 
 	if(uiFaces != 1 && uiFaces != 6 && uiFaces != 7)
 	{
-		LastError.SetFormatted("Invalid image face count %u.", uiFaces);
+		this->Error.SetFormatted("Invalid image face count %u.", uiFaces);
 		return vlFalse;
 	}
 
 	if(uiFaces != 1 && uiFaces != 6 && VTF_MINOR_VERSION_DEFAULT >= VTF_MINOR_VERSION_MIN_NO_SPHERE_MAP)
 	{
-		LastError.SetFormatted("Invalid image face count %u for version %d.%d.", uiFaces, VTF_MAJOR_VERSION, VTF_MINOR_VERSION_DEFAULT);
+		this->Error.SetFormatted("Invalid image face count %u for version %d.%d.", uiFaces, VTF_MAJOR_VERSION, VTF_MINOR_VERSION_DEFAULT);
 		return vlFalse;
 	}
 
@@ -292,7 +348,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 	// Logic: StartFrame is used as a flag when the texture is a TEXTUREFLAGS_ENVMAP.
 	//if(uiFrames != 1 && uiFaces != 1)
 	//{
-	//	LastError.Set("Invalid image frame and face count.  An image cannot have multiple frames and faces.");
+	//	this->Error.Set("Invalid image frame and face count.  An image cannot have multiple frames and faces.");
 	//	return vlFalse;
 	//}
 
@@ -412,6 +468,9 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlByte *lpImageDataRGBA
 	return this->Create(uiWidth, uiHeight, 1, 1, 1, &lpImageDataRGBA8888, VTFCreateOptions);
 }
 
+// Compressonator isn't thread safe :(
+static std::mutex CompressonatorMutex;
+
 static CMP_FORMAT GetCMPFormat( VTFImageFormat imageFormat, bool bDXT5GA )
 {
 	if ( bDXT5GA )
@@ -498,7 +557,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 {
 	if(SourceFormat != IMAGE_FORMAT_RGBA8888 && SourceFormat != IMAGE_FORMAT_RGBA32323232F)
 	{
-		LastError.Set("Source image data must be in RGBA8888 or RGBA32323232F format.");
+		this->Error.Set("Source image data must be in RGBA8888 or RGBA32323232F format.");
 		return vlFalse;
 	}
 
@@ -515,25 +574,25 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 
 	if((uiFrames == 1 && uiFaces > 1 && uiSlices > 1) || (uiFrames > 1 && uiFaces == 1 && uiSlices > 1) || (uiFrames > 1 && uiFaces > 1 && uiSlices == 1))
 	{
-		LastError.Set("Invalid image frame, face and slice count combination.  Function does not support images with any combination of multiple frames or faces or slices.");
+		this->Error.Set("Invalid image frame, face and slice count combination.  Function does not support images with any combination of multiple frames or faces or slices.");
 		return vlFalse;
 	}
 
 	if(VTFCreateOptions.uiVersion[0] != VTF_MAJOR_VERSION || (VTFCreateOptions.uiVersion[1] < 0 || VTFCreateOptions.uiVersion[1] > VTF_MINOR_VERSION))
 	{
-		LastError.SetFormatted("File version %u.%u does not match %d.%d to %d.%d.", VTFCreateOptions.uiVersion[0], VTFCreateOptions.uiVersion[1], VTF_MAJOR_VERSION, 0, VTF_MAJOR_VERSION, VTF_MINOR_VERSION);
+		this->Error.SetFormatted("File version %u.%u does not match %d.%d to %d.%d.", VTFCreateOptions.uiVersion[0], VTFCreateOptions.uiVersion[1], VTF_MAJOR_VERSION, 0, VTF_MAJOR_VERSION, VTF_MINOR_VERSION);
 		return vlFalse;
 	}
 
 	if(VTFCreateOptions.uiVersion[0] == VTF_MAJOR_VERSION && VTFCreateOptions.uiVersion[1] < VTF_MINOR_VERSION_MIN_VOLUME && uiSlices > 1)
 	{
-		LastError.SetFormatted("Volume textures are only supported in version %d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_VOLUME);
+		this->Error.SetFormatted("Volume textures are only supported in version %d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_VOLUME);
 		return vlFalse;
 	}
 
 	if(VTFCreateOptions.uiVersion[0] == VTF_MAJOR_VERSION && VTFCreateOptions.uiVersion[1] < VTF_MINOR_VERSION_MIN_SPHERE_MAP && uiFaces == 7)
 	{
-		LastError.SetFormatted("Sphere maps are only supported in version %d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_SPHERE_MAP);
+		this->Error.SetFormatted("Sphere maps are only supported in version %d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_SPHERE_MAP);
 		return vlFalse;
 	}
 
@@ -548,7 +607,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 
 	if(VTFCreateOptions.bMipmaps && uiSlices > 1)
 	{
-		LastError.Set("Mipmap generation for depth textures is not supported.");
+		this->Error.Set("Mipmap generation for depth textures is not supported.");
 		return vlFalse;
 	}
 
@@ -638,7 +697,8 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 							uiHeight,
 							uiNewWidth,
 							uiNewHeight,
-							VTFCreateOptions.ResizeFilter);
+							VTFCreateOptions.ResizeFilter,
+							&this->Error);
 					}
 					else
 					{
@@ -649,7 +709,8 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 							uiNewWidth,
 							uiNewHeight,
 							VTFCreateOptions.ResizeFilter,
-							VTFCreateOptions.bSRGB);
+							VTFCreateOptions.bSRGB,
+							&this->Error);
 					}
 
 					if(!bResized)
@@ -732,7 +793,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 					{
 						vlByte* pSource = lpImageDataRGBA8888[i + j + k];
 
-						if(!this->Convert(pSource, this->GetData(i, j, k, 0), this->Header->Width, this->Header->Height, SourceFormat, this->Header->ImageFormat))
+						if(!this->Convert(pSource, this->GetData(i, j, k, 0), this->Header->Width, this->Header->Height, SourceFormat, this->Header->ImageFormat, &this->ConvertOptions, &this->Error))
 						{
 							throw 0;
 						}
@@ -749,7 +810,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 									(vlSingle *)pSource, (vlSingle *)temp.data(),
 									this->Header->Width, this->Header->Height,
 									usWidth, usHeight,
-									VTFCreateOptions.MipmapFilter);
+									VTFCreateOptions.MipmapFilter, &this->Error);
 							}
 							else
 							{
@@ -757,7 +818,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 									pSource, temp.data(),
 									this->Header->Width, this->Header->Height,
 									usWidth, usHeight,
-									VTFCreateOptions.MipmapFilter, VTFCreateOptions.bSRGB);
+									VTFCreateOptions.MipmapFilter, VTFCreateOptions.bSRGB, &this->Error);
 							}
 
 							if(!bResized)
@@ -777,7 +838,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 								}
 							}
 
-							if (!this->Convert(temp.data(), this->GetData(i, j, k, m), usWidth, usHeight, SourceFormat, this->Header->ImageFormat))
+							if (!this->Convert(temp.data(), this->GetData(i, j, k, m), usWidth, usHeight, SourceFormat, this->Header->ImageFormat, &this->ConvertOptions, &this->Error))
 							{
 								throw 0;
 							}
@@ -794,7 +855,7 @@ vlBool CVTFFile::Create(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiFrames, vlUInt
 				{
 					for(vlUInt k = 0; k < uiSlices; k++)
 					{
-						if(!this->Convert(lpImageDataRGBA8888[i + j + k], this->GetData(i, j, k, 0), this->Header->Width, this->Header->Height, SourceFormat, this->Header->ImageFormat))
+						if(!this->Convert(lpImageDataRGBA8888[i + j + k], this->GetData(i, j, k, 0), this->Header->Width, this->Header->Height, SourceFormat, this->Header->ImageFormat, &this->ConvertOptions, &this->Error))
 						{
 							throw 0;
 						}
@@ -1009,7 +1070,7 @@ vlBool CVTFFile::ComputeAuxCompression(vlBool bForce)
 						size_t uiResult = ZSTD_compress(lpCompressedData + uiDestOffset, uiBound - uiDestOffset, this->lpImageData + uiSourceOffset, uiChunkSize, sLevel);
 						if(ZSTD_isError(uiResult))
 						{
-							LastError.SetFormatted("Error compressing image data with Zstandard: %s.", ZSTD_getErrorName(uiResult));
+							this->Error.SetFormatted("Error compressing image data with Zstandard: %s.", ZSTD_getErrorName(uiResult));
 							bResult = vlFalse;
 						}
 						else
@@ -1023,7 +1084,7 @@ vlBool CVTFFile::ComputeAuxCompression(vlBool bForce)
 						mz_ulong uiResult = (mz_ulong)(uiBound - uiDestOffset);
 						if(mz_compress2(lpCompressedData + uiDestOffset, &uiResult, this->lpImageData + uiSourceOffset, uiChunkSize, this->sAuxCompressionLevel) != MZ_OK)
 						{
-							LastError.Set("Error compressing image data with deflate.");
+							this->Error.Set("Error compressing image data with deflate.");
 							bResult = vlFalse;
 						}
 						else
@@ -1033,7 +1094,7 @@ vlBool CVTFFile::ComputeAuxCompression(vlBool bForce)
 					}
 					break;
 				default:
-					LastError.SetFormatted("Unsupported auxiliary compression method %d.", this->sAuxCompressionMethod);
+					this->Error.SetFormatted("Unsupported auxiliary compression method %d.", this->sAuxCompressionMethod);
 					bResult = vlFalse;
 					break;
 				}
@@ -1078,6 +1139,8 @@ vlBool CVTFFile::ComputeAuxCompression(vlBool bForce)
 //
 static vlBool DecompressAuxData(const CVTFFile *VTFFile, const vlByte *lpSource, vlUInt uiSourceSize, vlByte *lpDest, vlUInt uiDestSize, const vlByte *lpInfo, vlUInt uiInfoSize, vlShort sMethod)
 {
+	Diagnostics::CError &Error = VTFFile->GetError();
+
 	vlUInt uiFrameCount = VTFFile->GetFrameCount();
 	vlUInt uiFaceCount = VTFFile->GetFaceCount();
 	vlUInt uiMipmapCount = VTFFile->GetMipmapCount();
@@ -1085,7 +1148,7 @@ static vlBool DecompressAuxData(const CVTFFile *VTFFile, const vlByte *lpSource,
 
 	if(uiInfoSize < sizeof(SVTFAuxCompressionInfoHeader) + uiChunkCount * sizeof(vlUInt))
 	{
-		LastError.Set("File may be corrupt; auxiliary compression resource is too small.");
+		Error.Set("File may be corrupt; auxiliary compression resource is too small.");
 		return vlFalse;
 	}
 
@@ -1105,7 +1168,7 @@ static vlBool DecompressAuxData(const CVTFFile *VTFFile, const vlByte *lpSource,
 
 				if(uiSourceOffset + uiCompressedSize > uiSourceSize || uiDestOffset + uiChunkSize > uiDestSize)
 				{
-					LastError.Set("File may be corrupt; auxiliary compressed image data is truncated.");
+					Error.Set("File may be corrupt; auxiliary compressed image data is truncated.");
 					return vlFalse;
 				}
 
@@ -1116,7 +1179,7 @@ static vlBool DecompressAuxData(const CVTFFile *VTFFile, const vlByte *lpSource,
 						size_t uiResult = ZSTD_decompress(lpDest + uiDestOffset, uiChunkSize, lpSource + uiSourceOffset, uiCompressedSize);
 						if(ZSTD_isError(uiResult) || uiResult != uiChunkSize)
 						{
-							LastError.Set("Error decompressing Zstandard compressed image data.");
+							Error.Set("Error decompressing Zstandard compressed image data.");
 							return vlFalse;
 						}
 					}
@@ -1126,13 +1189,13 @@ static vlBool DecompressAuxData(const CVTFFile *VTFFile, const vlByte *lpSource,
 						mz_ulong uiResult = uiChunkSize;
 						if(mz_uncompress(lpDest + uiDestOffset, &uiResult, lpSource + uiSourceOffset, uiCompressedSize) != MZ_OK || uiResult != uiChunkSize)
 						{
-							LastError.Set("Error decompressing deflate compressed image data.");
+							Error.Set("Error decompressing deflate compressed image data.");
 							return vlFalse;
 						}
 					}
 					break;
 				default:
-					LastError.SetFormatted("Unsupported auxiliary compression method %d.", sMethod);
+					Error.SetFormatted("Unsupported auxiliary compression method %d.", sMethod);
 					return vlFalse;
 				}
 
@@ -1235,28 +1298,28 @@ vlBool CVTFFile::IsLoaded() const
 
 vlBool CVTFFile::Load(const vlChar *cFileName, vlBool bHeaderOnly)
 {
-	IO::Readers::CFileReader Stream(cFileName);
+	IO::Readers::CFileReader Stream(this->Error, cFileName);
 
 	return this->Load(&Stream, bHeaderOnly);
 }
 
 vlBool CVTFFile::Load(const vlVoid *lpData, vlUInt uiBufferSize, vlBool bHeaderOnly)
 {
-	IO::Readers::CMemoryReader Stream(lpData, uiBufferSize);
+	IO::Readers::CMemoryReader Stream(this->Error, lpData, uiBufferSize);
 
 	return this->Load(&Stream, bHeaderOnly);
 }
 
 vlBool CVTFFile::Load(vlVoid *pUserData, vlBool bHeaderOnly)
 {
-	IO::Readers::CProcReader Stream(pUserData);
+	IO::Readers::CProcReader Stream(this->Error, this->Procs, pUserData);
 
 	return this->Load(&Stream, bHeaderOnly);
 }
 
 vlBool CVTFFile::Save(const vlChar *cFileName) const
 {
-	IO::Writers::CFileWriter Stream(cFileName);
+	IO::Writers::CFileWriter Stream(this->Error, cFileName);
 
 	return this->Save(&Stream);
 }
@@ -1265,7 +1328,7 @@ vlBool CVTFFile::Save(vlVoid *lpData, vlUInt uiBufferSize, vlUInt &uiSize) const
 {
 	uiSize = 0;
 
-	IO::Writers::CMemoryWriter MemoryWriter = IO::Writers::CMemoryWriter(lpData, uiBufferSize);
+	IO::Writers::CMemoryWriter MemoryWriter(this->Error, lpData, uiBufferSize);
 
 	vlBool bResult = this->Save(&MemoryWriter);
 
@@ -1276,7 +1339,7 @@ vlBool CVTFFile::Save(vlVoid *lpData, vlUInt uiBufferSize, vlUInt &uiSize) const
 
 vlBool CVTFFile::Save(vlVoid *pUserData) const
 {
-	IO::Writers::CProcWriter Stream(pUserData);
+	IO::Writers::CProcWriter Stream(this->Error, this->Procs, pUserData);
 
 	return this->Save(&Stream);
 }
@@ -1284,11 +1347,13 @@ vlBool CVTFFile::Save(vlVoid *pUserData) const
 //
 // IsHeaderValid()
 //
-vlBool CVTFFile::IsHeaderValid(const SVTFHeader &Header)
+vlBool CVTFFile::IsHeaderValid(const SVTFHeader &Header, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
 	if(Header.ResourceCount > VTF_RSRC_MAX_DICTIONARY_ENTRIES)
 	{
-		LastError.SetFormatted("File may be corrupt; directory length %u exceeds maximum dictionary length of %u.",
+		Error.SetFormatted("File may be corrupt; directory length %u exceeds maximum dictionary length of %u.",
 			Header.ResourceCount, (vlUInt)VTF_RSRC_MAX_DICTIONARY_ENTRIES);
 		return vlFalse;
 	}
@@ -1300,7 +1365,7 @@ vlBool CVTFFile::IsHeaderValid(const SVTFHeader &Header)
 	if(iImageFormat != (vlInt)IMAGE_FORMAT_NONE &&
 	   (iImageFormat < 0 || iImageFormat >= (vlInt)IMAGE_FORMAT_COUNT))
 	{
-		LastError.SetFormatted("File may be corrupt; image format %d is not a known format.",
+		Error.SetFormatted("File may be corrupt; image format %d is not a known format.",
 			iImageFormat);
 		return vlFalse;
 	}
@@ -1308,7 +1373,7 @@ vlBool CVTFFile::IsHeaderValid(const SVTFHeader &Header)
 	if(iLowResImageFormat != (vlInt)IMAGE_FORMAT_NONE &&
 	   (iLowResImageFormat < 0 || iLowResImageFormat >= (vlInt)IMAGE_FORMAT_COUNT))
 	{
-		LastError.SetFormatted("File may be corrupt; low resolution image format %d is not a known format.",
+		Error.SetFormatted("File may be corrupt; low resolution image format %d is not a known format.",
 			iLowResImageFormat);
 		return vlFalse;
 	}
@@ -1317,21 +1382,21 @@ vlBool CVTFFile::IsHeaderValid(const SVTFHeader &Header)
 	{
 		if(Header.Width == 0 || Header.Height == 0 || Header.Depth == 0)
 		{
-			LastError.SetFormatted("File may be corrupt; image dimensions %u x %u x %u contain a zero.",
+			Error.SetFormatted("File may be corrupt; image dimensions %u x %u x %u contain a zero.",
 				(vlUInt)Header.Width, (vlUInt)Header.Height, (vlUInt)Header.Depth);
 			return vlFalse;
 		}
 
 		if(Header.MipCount == 0)
 		{
-			LastError.Set("File may be corrupt; image has no mip levels.");
+			Error.Set("File may be corrupt; image has no mip levels.");
 			return vlFalse;
 		}
 	}
 
 	if(Header.Frames == 0)
 	{
-		LastError.Set("File may be corrupt; image has no frames.");
+		Error.Set("File may be corrupt; image has no frames.");
 		return vlFalse;
 	}
 
@@ -1354,13 +1419,13 @@ vlBool CVTFFile::IsHeaderValid(const SVTFHeader &Header)
 
 		if(uiTotal > (vlUInt64)0xffffffffu)
 		{
-			LastError.Set("File may be corrupt; image data size overflows.");
+			Error.Set("File may be corrupt; image data size overflows.");
 			return vlFalse;
 		}
 
 		if(uiTotal == 0)
 		{
-			LastError.SetFormatted("File may be corrupt; image format %d has no image data.", iImageFormat);
+			Error.SetFormatted("File may be corrupt; image format %d has no image data.", iImageFormat);
 			return vlFalse;
 		}
 	}
@@ -1390,7 +1455,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 		// Check we at least have enough bytes for a header.
 		if(uiFileSize < sizeof(SVTFFileHeader))
 		{
-			LastError.Set("File is corrupt; file to small for it's header.");
+			this->Error.Set("File is corrupt; file to small for it's header.");
 			throw 0;
 		}
 
@@ -1405,26 +1470,26 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 
 		if(memcmp(FileHeader.TypeString, "VTF\0", 4) != 0)
 		{
-			LastError.Set("File signature does not match 'VTF'.");
+			this->Error.Set("File signature does not match 'VTF'.");
 			throw 0;
 		}
 
 		if(FileHeader.Version[0] != VTF_MAJOR_VERSION || (FileHeader.Version[1] < 0 || FileHeader.Version[1] > VTF_MINOR_VERSION))
 		{
-			LastError.SetFormatted("File version %u.%u does not match %d.%d to %d.%d.", FileHeader.Version[0], FileHeader.Version[1], VTF_MAJOR_VERSION, 0, VTF_MAJOR_VERSION, VTF_MINOR_VERSION);
+			this->Error.SetFormatted("File version %u.%u does not match %d.%d to %d.%d.", FileHeader.Version[0], FileHeader.Version[1], VTF_MAJOR_VERSION, 0, VTF_MAJOR_VERSION, VTF_MINOR_VERSION);
 			throw 0;
 		}
 
 		if(FileHeader.HeaderSize < sizeof(SVTFFileHeader))
 		{
-			LastError.SetFormatted("File header size %u B is smaller than the %u B minimum expected.", FileHeader.HeaderSize, (vlUInt)sizeof(SVTFFileHeader));
+			this->Error.SetFormatted("File header size %u B is smaller than the %u B minimum expected.", FileHeader.HeaderSize, (vlUInt)sizeof(SVTFFileHeader));
 			throw 0;
 		}
 
 		vlUInt uiMaxHeaderSize = (vlUInt)(sizeof(SVTFHeader_76_A) + VTF_RSRC_MAX_DICTIONARY_ENTRIES * sizeof(SVTFResource));
 		if(FileHeader.HeaderSize > uiMaxHeaderSize)
 		{
-			LastError.SetFormatted("File header size %u B is larger than the %u B maximum expected.", FileHeader.HeaderSize, uiMaxHeaderSize);
+			this->Error.SetFormatted("File header size %u B is larger than the %u B maximum expected.", FileHeader.HeaderSize, uiMaxHeaderSize);
 			throw 0;
 		}
 
@@ -1461,7 +1526,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 		}
 
 		// Everything past this point sizes buffers and computes offsets.. sanity check it!!
-		if(!CVTFFile::IsHeaderValid(*this->Header))
+		if(!CVTFFile::IsHeaderValid(*this->Header, &this->Error))
 		{
 			throw 0;
 		}
@@ -1491,7 +1556,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 		{
 			if(this->Header->ResourceCount > VTF_RSRC_MAX_DICTIONARY_ENTRIES)
 			{
-				LastError.SetFormatted("File may be corrupt; directory length %u exceeds maximum dictionary length of %u.", this->Header->ResourceCount, VTF_RSRC_MAX_DICTIONARY_ENTRIES);
+				this->Error.SetFormatted("File may be corrupt; directory length %u exceeds maximum dictionary length of %u.", this->Header->ResourceCount, VTF_RSRC_MAX_DICTIONARY_ENTRIES);
 				throw 0;
 			}
 
@@ -1502,12 +1567,12 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 				case VTF_LEGACY_RSRC_LOW_RES_IMAGE:
 					if(this->Header->LowResImageFormat == IMAGE_FORMAT_NONE)
 					{
-						LastError.Set("File may be corrupt; unexpected low resolution image directory entry.");
+						this->Error.Set("File may be corrupt; unexpected low resolution image directory entry.");
 						throw 0;
 					}
 					if(uiThumbnailBufferOffset != 0)
 					{
-						LastError.Set("File may be corrupt; multiple low resolution image directory entries.");
+						this->Error.Set("File may be corrupt; multiple low resolution image directory entries.");
 						throw 0;
 					}
 					uiThumbnailBufferOffset = this->Header->Resources[i].Data;
@@ -1515,7 +1580,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 				case VTF_LEGACY_RSRC_IMAGE:
 					if(uiImageDataOffset != 0)
 					{
-						LastError.Set("File may be corrupt; multiple image directory entries.");
+						this->Error.Set("File may be corrupt; multiple image directory entries.");
 						throw 0;
 					}
 					uiImageDataOffset = this->Header->Resources[i].Data;
@@ -1525,7 +1590,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 					{
 						if(this->Header->Resources[i].Data + sizeof(vlUInt) > uiFileSize)
 						{
-							LastError.Set("File may be corrupt; file to small for it's resource data.");
+							this->Error.Set("File may be corrupt; file to small for it's resource data.");
 							throw 0;
 						}
 
@@ -1538,7 +1603,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 
 						if(this->Header->Resources[i].Data + sizeof(vlUInt) + uiSize > uiFileSize)
 						{
-							LastError.Set("File may be corrupt; file to small for it's resource data.");
+							this->Error.Set("File may be corrupt; file to small for it's resource data.");
 							throw 0;
 						}
 
@@ -1578,7 +1643,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 		{
 			if(this->Header->Data[uiAuxIndex].Size < sizeof(SVTFAuxCompressionInfoHeader))
 			{
-				LastError.Set("File may be corrupt; auxiliary compression resource is too small.");
+				this->Error.Set("File may be corrupt; auxiliary compression resource is too small.");
 				throw 0;
 			}
 
@@ -1593,7 +1658,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 			}
 			else if(this->sAuxCompressionMethod != AUX_COMPRESSION_METHOD_DEFLATE && this->sAuxCompressionMethod != AUX_COMPRESSION_METHOD_ZSTD)
 			{
-				LastError.SetFormatted("File may be corrupt; unsupported auxiliary compression method %d.", this->sAuxCompressionMethod);
+				this->Error.SetFormatted("File may be corrupt; unsupported auxiliary compression method %d.", this->sAuxCompressionMethod);
 				throw 0;
 			}
 			else
@@ -1602,7 +1667,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 
 				if(this->Header->Data[uiAuxIndex].Size < sizeof(SVTFAuxCompressionInfoHeader) + uiChunkCount * sizeof(vlUInt))
 				{
-					LastError.Set("File may be corrupt; auxiliary compression resource is too small.");
+					this->Error.Set("File may be corrupt; auxiliary compression resource is too small.");
 					throw 0;
 				}
 
@@ -1619,7 +1684,7 @@ vlBool CVTFFile::Load(IO::Readers::IReader *Reader, vlBool bHeaderOnly)
 		vlUInt uiImageDataSize = uiAuxIndex != VTF_RSRC_MAX_DICTIONARY_ENTRIES ? uiAuxImageBufferSize : this->uiImageBufferSize;
 		if(this->Header->HeaderSize > uiFileSize || uiThumbnailBufferOffset + this->uiThumbnailBufferSize > uiFileSize || uiImageDataOffset + uiImageDataSize > uiFileSize)
 		{
-			LastError.Set("File may be corrupt; file to small for it's image data.");
+			this->Error.Set("File may be corrupt; file to small for it's image data.");
 			throw 0;
 		}
 
@@ -1713,7 +1778,7 @@ vlBool CVTFFile::Save(IO::Writers::IWriter *Writer) const
 {
 	if(!this->IsLoaded() || !this->GetHasImage())
 	{
-		LastError.Set("No image to save.");
+		this->Error.Set("No image to save.");
 		return vlFalse;
 	}
 
@@ -1738,7 +1803,7 @@ vlBool CVTFFile::Save(IO::Writers::IWriter *Writer) const
 			{
 				if(SaveHeader.ResourceCount == VTF_RSRC_MAX_DICTIONARY_ENTRIES)
 				{
-					LastError.SetFormatted("Maximum directory entry count %u reached; cannot add the auxiliary compression resource.", VTF_RSRC_MAX_DICTIONARY_ENTRIES);
+					this->Error.SetFormatted("Maximum directory entry count %u reached; cannot add the auxiliary compression resource.", VTF_RSRC_MAX_DICTIONARY_ENTRIES);
 					throw 0;
 				}
 
@@ -1906,13 +1971,13 @@ vlBool CVTFFile::SetVersion(vlUInt uiMajor, vlUInt uiMinor)
 {
 	if(!this->IsLoaded())
 	{
-		LastError.Set("No image loaded.");
+		this->Error.Set("No image loaded.");
 		return vlFalse;
 	}
 
 	if(uiMajor != VTF_MAJOR_VERSION || uiMinor > VTF_MINOR_VERSION)
 	{
-		LastError.SetFormatted("File version %u.%u does not match %d.%d to %d.%d.", uiMajor, uiMinor, VTF_MAJOR_VERSION, 0, VTF_MAJOR_VERSION, VTF_MINOR_VERSION);
+		this->Error.SetFormatted("File version %u.%u does not match %d.%d to %d.%d.", uiMajor, uiMinor, VTF_MAJOR_VERSION, 0, VTF_MAJOR_VERSION, VTF_MINOR_VERSION);
 		return vlFalse;
 	}
 
@@ -1923,7 +1988,7 @@ vlBool CVTFFile::SetVersion(vlUInt uiMajor, vlUInt uiMinor)
 
 	if(uiMinor < VTF_MINOR_VERSION_MIN_VOLUME && this->GetDepth() > 1)
 	{
-		LastError.SetFormatted("Volume textures are only supported in version %d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_VOLUME);
+		this->Error.SetFormatted("Volume textures are only supported in version %d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_VOLUME);
 		return vlFalse;
 	}
 
@@ -1934,7 +1999,7 @@ vlBool CVTFFile::SetVersion(vlUInt uiMajor, vlUInt uiMinor)
 
 	if(bHasSphereMap && uiMinor >= VTF_MINOR_VERSION_MIN_NO_SPHERE_MAP)
 	{
-		LastError.SetFormatted("Cubemaps with 7th spheremap face are not supported in version %d.%d and up", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_NO_SPHERE_MAP);
+		this->Error.SetFormatted("Cubemaps with 7th spheremap face are not supported in version %d.%d and up", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_NO_SPHERE_MAP);
 		return vlFalse;
 	}
 
@@ -2647,7 +2712,7 @@ vlVoid *CVTFFile::GetResourceData(vlUInt uiType, vlUInt &uiSize) const
 		}
 		else
 		{
-			LastError.Set("Resources require VTF file version v7.3 and up.");
+			this->Error.Set("Resources require VTF file version v7.3 and up.");
 		}
 	}
 
@@ -2664,10 +2729,10 @@ vlVoid *CVTFFile::SetResourceData(vlUInt uiType, vlUInt uiSize, vlVoid *lpData)
 			switch(uiType)
 			{
 			case VTF_LEGACY_RSRC_LOW_RES_IMAGE:
-				LastError.Set("Low resolution image resource cannot be modified through resource interface.");
+				this->Error.Set("Low resolution image resource cannot be modified through resource interface.");
 				break;
 			case VTF_LEGACY_RSRC_IMAGE:
-				LastError.Set("Image resource cannot be modified through resource interface.");
+				this->Error.Set("Image resource cannot be modified through resource interface.");
 				break;
 			default:
 				for(vlUInt i = 0; i < this->Header->ResourceCount; i++)
@@ -2692,7 +2757,7 @@ vlVoid *CVTFFile::SetResourceData(vlUInt uiType, vlUInt uiSize, vlVoid *lpData)
 							{
 								if(uiSize != sizeof(vlUInt))
 								{
-									LastError.Set("Resources with no data chunk must have size 4.");
+									this->Error.Set("Resources with no data chunk must have size 4.");
 									return 0;
 								}
 								if(lpData == 0)
@@ -2733,14 +2798,14 @@ vlVoid *CVTFFile::SetResourceData(vlUInt uiType, vlUInt uiSize, vlVoid *lpData)
 				{
 					if(this->Header->ResourceCount == VTF_RSRC_MAX_DICTIONARY_ENTRIES)
 					{
-						LastError.SetFormatted("Maximum directory entry count %u reached.", VTF_RSRC_MAX_DICTIONARY_ENTRIES);
+						this->Error.SetFormatted("Maximum directory entry count %u reached.", VTF_RSRC_MAX_DICTIONARY_ENTRIES);
 						return 0;
 					}
 
 					vlBool bNoDataChunk = (uiType & (RSRCF_HAS_NO_DATA_CHUNK << 24)) != 0;
 					if(bNoDataChunk && uiSize != sizeof(vlUInt))
 					{
-						LastError.Set("Resources with no data chunk must have size 4.");
+						this->Error.Set("Resources with no data chunk must have size 4.");
 						return 0;
 					}
 
@@ -2781,7 +2846,7 @@ vlVoid *CVTFFile::SetResourceData(vlUInt uiType, vlUInt uiSize, vlVoid *lpData)
 		}
 		else
 		{
-			LastError.Set("Resources require VTF file version v7.3 and up.");
+			this->Error.Set("Resources require VTF file version v7.3 and up.");
 		}
 	}
 
@@ -2810,13 +2875,13 @@ vlBool CVTFFile::SetAuxCompressionLevel(vlShort sLevel)
 {
 	if(!this->GetSupportsAuxCompression())
 	{
-		LastError.SetFormatted("Auxiliary compression requires VTF file version v%d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_AUX_COMPRESSION);
+		this->Error.SetFormatted("Auxiliary compression requires VTF file version v%d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_AUX_COMPRESSION);
 		return vlFalse;
 	}
 
 	if(sLevel < VTF_AUX_COMPRESSION_LEVEL_DEFAULT || sLevel > VTF_AUX_COMPRESSION_LEVEL_MAX)
 	{
-		LastError.SetFormatted("Auxiliary compression level %d is out of the %d to %d range.", sLevel, VTF_AUX_COMPRESSION_LEVEL_DEFAULT, VTF_AUX_COMPRESSION_LEVEL_MAX);
+		this->Error.SetFormatted("Auxiliary compression level %d is out of the %d to %d range.", sLevel, VTF_AUX_COMPRESSION_LEVEL_DEFAULT, VTF_AUX_COMPRESSION_LEVEL_MAX);
 		return vlFalse;
 	}
 
@@ -2841,13 +2906,13 @@ vlBool CVTFFile::SetAuxCompressionMethod(vlShort sMethod)
 {
 	if(!this->GetSupportsAuxCompression())
 	{
-		LastError.SetFormatted("Auxiliary compression requires VTF file version v%d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_AUX_COMPRESSION);
+		this->Error.SetFormatted("Auxiliary compression requires VTF file version v%d.%d and up.", VTF_MAJOR_VERSION, VTF_MINOR_VERSION_MIN_AUX_COMPRESSION);
 		return vlFalse;
 	}
 
 	if(sMethod != AUX_COMPRESSION_METHOD_DEFLATE && sMethod != AUX_COMPRESSION_METHOD_ZSTD)
 	{
-		LastError.SetFormatted("Unsupported auxiliary compression method %d.", sMethod);
+		this->Error.SetFormatted("Unsupported auxiliary compression method %d.", sMethod);
 		return vlFalse;
 	}
 
@@ -2864,13 +2929,13 @@ vlBool CVTFFile::TruncateMipmaps(vlUInt uiMipmapCount)
 {
 	if(!this->IsLoaded() || !this->GetHasImage())
 	{
-		LastError.Set("No image to remove mipmaps from.");
+		this->Error.Set("No image to remove mipmaps from.");
 		return vlFalse;
 	}
 
 	if(uiMipmapCount == 0 || uiMipmapCount > this->Header->MipCount)
 	{
-		LastError.SetFormatted("Mipmap count %u is out of the 1 to %u range.", uiMipmapCount, (vlUInt)this->Header->MipCount);
+		this->Error.SetFormatted("Mipmap count %u is out of the 1 to %u range.", uiMipmapCount, (vlUInt)this->Header->MipCount);
 		return vlFalse;
 	}
 
@@ -2935,13 +3000,13 @@ vlBool CVTFFile::GenerateMipmaps(vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter 
 #ifdef USE_NVDXT
 	if(this->lpImageData == 0)
 	{
-		LastError.Set("No image data to generate mipmaps from.");
+		this->Error.Set("No image data to generate mipmaps from.");
 		return vlFalse;
 	}
 
 	if(this->Header->Depth > 1)
 	{
-		LastError.Set("Mipmap generation for depth textures is not supported.");
+		this->Error.Set("Mipmap generation for depth textures is not supported.");
 		return vlFalse;
 	}
 
@@ -3045,7 +3110,7 @@ vlBool CVTFFile::GenerateMipmaps(vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter 
 
 	vlByte *lpImageData = new vlByte[this->ComputeImageSize(this->Header->Width, this->Header->Height, 1, IMAGE_FORMAT_RGBA8888)];
 
-	if(!this->ConvertToRGBA8888(this->GetData(uiFace, uiFrame, 0, 0), lpImageData, this->Header->Width, this->Header->Height, this->GetDecodeFormat()))
+	if(!this->ConvertToRGBA8888(this->GetData(uiFace, uiFrame, 0, 0), lpImageData, this->Header->Width, this->Header->Height, this->GetDecodeFormat(), &this->ConvertOptions, &this->Error))
 	{
 		delete []lpImageData;
 
@@ -3063,7 +3128,7 @@ vlBool CVTFFile::GenerateMipmaps(vlUInt uiFace, vlUInt uiFrame, VTFMipmapFilter 
 
 	return vlTrue;
 #else
-	LastError.Set("NVDXT support required for CVTFFile::GenerateMipmaps().");
+	this->Error.Set("NVDXT support required for CVTFFile::GenerateMipmaps().");
 	return vlFalse;
 #endif
 }
@@ -3080,13 +3145,13 @@ vlBool CVTFFile::GenerateThumbnail(vlBool bSRGB)
 
 	if(!this->GetHasThumbnail())
 	{
-		LastError.Set("VTF file does not have a thumbnail.");
+		this->Error.Set("VTF file does not have a thumbnail.");
 		return vlFalse;
 	}
 
 	if(this->lpImageData == 0)
 	{
-		LastError.Set("No image data to generate thumbnail from.");
+		this->Error.Set("No image data to generate thumbnail from.");
 		return vlFalse;
 	}
 
@@ -3106,7 +3171,7 @@ vlBool CVTFFile::GenerateThumbnail(vlBool bSRGB)
 			}
 			else
 			{
-				if(!CVTFFile::Convert(this->GetData(0, 0, 0, i), this->GetThumbnailData(), uiMipmapWidth, uiMipmapHeight, this->Header->ImageFormat, this->Header->LowResImageFormat))
+				if(!CVTFFile::Convert(this->GetData(0, 0, 0, i), this->GetThumbnailData(), uiMipmapWidth, uiMipmapHeight, this->Header->ImageFormat, this->Header->LowResImageFormat, &this->ConvertOptions, &this->Error))
 				{
 					return vlFalse;
 				}
@@ -3119,7 +3184,7 @@ vlBool CVTFFile::GenerateThumbnail(vlBool bSRGB)
 	vlByte *lpImageData = new vlByte[CVTFFile::ComputeImageSize(this->Header->Width, this->Header->Height, 1, IMAGE_FORMAT_RGBA8888)];
 	vlByte *lpThumbnailImageData = new vlByte[CVTFFile::ComputeImageSize(this->Header->LowResImageWidth, this->Header->LowResImageHeight, 1, IMAGE_FORMAT_RGBA8888)];
 
-	if(!CVTFFile::ConvertToRGBA8888(this->GetData(0, 0, 0, 0), lpImageData, this->Header->Width, this->Header->Height, this->GetDecodeFormat()))
+	if(!CVTFFile::ConvertToRGBA8888(this->GetData(0, 0, 0, 0), lpImageData, this->Header->Width, this->Header->Height, this->GetDecodeFormat(), &this->ConvertOptions, &this->Error))
 	{
 		delete []lpImageData;
 		delete []lpThumbnailImageData;
@@ -3127,7 +3192,7 @@ vlBool CVTFFile::GenerateThumbnail(vlBool bSRGB)
 		return vlFalse;
 	}
 
-	if(!CVTFFile::Resize(lpImageData, lpThumbnailImageData, this->Header->Width, this->Header->Height, this->Header->LowResImageWidth, this->Header->LowResImageHeight, MIPMAP_FILTER_CATROM, bSRGB))
+	if(!CVTFFile::Resize(lpImageData, lpThumbnailImageData, this->Header->Width, this->Header->Height, this->Header->LowResImageWidth, this->Header->LowResImageHeight, MIPMAP_FILTER_CATROM, bSRGB, &this->Error))
 	{
 		delete []lpImageData;
 		delete []lpThumbnailImageData;
@@ -3135,7 +3200,7 @@ vlBool CVTFFile::GenerateThumbnail(vlBool bSRGB)
 		return vlFalse;
 	}
 
-	if(!CVTFFile::ConvertFromRGBA8888(lpThumbnailImageData, this->GetThumbnailData(), this->Header->LowResImageWidth, this->Header->LowResImageHeight, this->Header->LowResImageFormat))
+	if(!CVTFFile::ConvertFromRGBA8888(lpThumbnailImageData, this->GetThumbnailData(), this->Header->LowResImageWidth, this->Header->LowResImageHeight, this->Header->LowResImageFormat, &this->ConvertOptions, &this->Error))
 	{
 		delete []lpImageData;
 		delete []lpThumbnailImageData;
@@ -3146,7 +3211,7 @@ vlBool CVTFFile::GenerateThumbnail(vlBool bSRGB)
 	delete []lpImageData;
 	delete []lpThumbnailImageData;
 
-	//LastError.Set("VTF file does not have a mipmap that matches the thumbnail size.");
+	//this->Error.Set("VTF file does not have a mipmap that matches the thumbnail size.");
 	return vlTrue;
 }
 
@@ -3183,13 +3248,13 @@ vlBool CVTFFile::GenerateNormalMap(vlUInt uiFrame, VTFKernelFilter KernelFilter,
 
 	if(this->Header->Flags & TEXTUREFLAGS_ENVMAP)
 	{
-		LastError.Set("Image is an enviroment map.");
+		this->Error.Set("Image is an enviroment map.");
 		return vlFalse;
 	}
 
 	if(this->lpImageData == 0)
 	{
-		LastError.Set("No image data to generate normal map from.");
+		this->Error.Set("No image data to generate normal map from.");
 		return vlFalse;
 	}
 
@@ -3199,7 +3264,7 @@ vlBool CVTFFile::GenerateNormalMap(vlUInt uiFrame, VTFKernelFilter KernelFilter,
 	vlByte *lpSource = new vlByte[this->ComputeImageSize(this->Header->Width, this->Header->Height, 1, IMAGE_FORMAT_RGBA8888)];
 
 	// Get the frame's image data.
-	if(!this->ConvertToRGBA8888(lpData, lpSource, this->Header->Width, this->Header->Height, this->GetDecodeFormat()))
+	if(!this->ConvertToRGBA8888(lpData, lpSource, this->Header->Width, this->Header->Height, this->GetDecodeFormat(), &this->ConvertOptions, &this->Error))
 	{
 		delete []lpSource;
 
@@ -3212,7 +3277,7 @@ vlBool CVTFFile::GenerateNormalMap(vlUInt uiFrame, VTFKernelFilter KernelFilter,
 	//delete []lpSource;
 
 	// Set the frame's image data.
-	if(!this->ConvertFromRGBA8888(lpSource/*lpDest*/, lpData, this->Header->Width, this->Header->Height, this->Header->ImageFormat))
+	if(!this->ConvertFromRGBA8888(lpSource/*lpDest*/, lpData, this->Header->Width, this->Header->Height, this->Header->ImageFormat, &this->ConvertOptions, &this->Error))
 	{
 		delete []lpSource;	// Moved from above.
 		//delete []lpDest;
@@ -3264,19 +3329,19 @@ vlBool CVTFFile::GenerateSphereMap()
 
 	if(!(this->Header->Flags & TEXTUREFLAGS_ENVMAP))
 	{
-		LastError.Set("Image is not an enviroment map.");
+		this->Error.Set("Image is not an enviroment map.");
 		return vlFalse;
 	}
 
 	if(this->Header->StartFrame == 0xffff)
 	{
-		LastError.Set("Enviroment map does not have a sphere map.");
+		this->Error.Set("Enviroment map does not have a sphere map.");
 		return vlFalse;
 	}
 
 	if(this->lpImageData == 0)
 	{
-		LastError.Set("No image data to generate sphere map from.");
+		this->Error.Set("No image data to generate sphere map from.");
 		return vlFalse;
 	}
 
@@ -3301,12 +3366,12 @@ vlBool CVTFFile::GenerateSphereMap()
 
 		lpImageData[j] = new vlByte[this->ComputeImageSize(uiWidth, uiHeight, 1, IMAGE_FORMAT_RGBA8888)];
 
-		if(!this->ConvertToRGBA8888(this->GetData(0, i, 0, 0), lpImageData[j], uiWidth, uiHeight, this->GetDecodeFormat()))
+		if(!this->ConvertToRGBA8888(this->GetData(0, i, 0, 0), lpImageData[j], uiWidth, uiHeight, this->GetDecodeFormat(), &this->ConvertOptions, &this->Error))
 		{
 			for(vlUInt l = 0; l < 6; l++)
 				delete[] lpImageData[l];
 
-			LastError.Set("Could not convert source to RGBA8888 format");
+			this->Error.Set("Could not convert source to RGBA8888 format");
 			return vlFalse;
 		}
 		SFace[j].buf = (vlUInt *)lpImageData[j];	// save the address
@@ -3437,7 +3502,9 @@ vlBool CVTFFile::GenerateSphereMap()
 									this->GetData(0, CUBEMAP_FACE_SPHERE_MAP, 0, 0),
 									this->Header->Width,
 									this->Header->Height,
-									this->Header->ImageFormat) )
+									this->Header->ImageFormat,
+									&this->ConvertOptions,
+									&this->Error) )
 	{
 		for(i = 0; i < 6; i++)
 		{
@@ -3469,7 +3536,7 @@ vlBool CVTFFile::ComputeReflectivity()
 
 	if(this->lpImageData == 0)
 	{
-		LastError.Set("No image data to compute reflectivity from.");
+		this->Error.Set("No image data to compute reflectivity from.");
 
 		return vlFalse;
 	}
@@ -3490,7 +3557,7 @@ vlBool CVTFFile::ComputeReflectivity()
         {
 			for(vlUInt uiSlice = 0; uiSlice < uiSliceCount; uiSlice++)
 			{
-				if(!this->ConvertToRGBA8888(this->GetData(uiFrame, uiFace, uiSlice, 0), lpImageData, this->Header->Width, this->Header->Height, this->GetDecodeFormat()))
+				if(!this->ConvertToRGBA8888(this->GetData(uiFrame, uiFace, uiSlice, 0), lpImageData, this->Header->Width, this->Header->Height, this->GetDecodeFormat(), &this->ConvertOptions, &this->Error))
 				{
 					delete []lpImageData;
 
@@ -3521,8 +3588,8 @@ vlBool CVTFFile::ComputeReflectivity()
 // Array which holds information about our image format
 // (taken from imageloader.cpp, Valve Source SDK)
 //------------------------------------------------------
-static SVTFImageFormatInfo VTFImageFormatInfoUnknown = { "Unknown", 0, 0, 0, 0, 0, 0, vlFalse, vlFalse };
-static SVTFImageFormatInfo VTFImageFormatInfo[] =
+static const SVTFImageFormatInfo VTFImageFormatInfoUnknown = { "Unknown", 0, 0, 0, 0, 0, 0, vlFalse, vlFalse };
+static const SVTFImageFormatInfo VTFImageFormatInfo[] =
 {
 	{ "RGBA8888",			 32,  4,  8,  8,  8,  8, vlFalse,  vlTrue },		// IMAGE_FORMAT_RGBA8888,
 	{ "ABGR8888",			 32,  4,  8,  8,  8,  8, vlFalse,  vlTrue },		// IMAGE_FORMAT_ABGR8888,
@@ -3849,9 +3916,9 @@ vlUInt CVTFFile::ComputeDataOffset(vlUInt uiFrame, vlUInt uiFace, vlUInt uiSlice
 // Converts data from the source format to RGBA8888 format. Data is read from *src
 // and written to *dst. Width and height are needed to it knows how much data to process
 //-----------------------------------------------------------------------------------------------------
-vlBool CVTFFile::ConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat)
+vlBool CVTFFile::ConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, const SVTFConvertOptions *pConvertOptions, Diagnostics::CError *pError)
 {
-	return CVTFFile::Convert(lpSource, lpDest, uiWidth, uiHeight, SourceFormat, IMAGE_FORMAT_RGBA8888);
+	return CVTFFile::Convert(lpSource, lpDest, uiWidth, uiHeight, SourceFormat, IMAGE_FORMAT_RGBA8888, pConvertOptions, pError);
 }
 
 //-----------------------------------------------------------------------------------------------------
@@ -3868,8 +3935,10 @@ static vlUInt BlockAlign(vlUInt uiSize)
 // Converts data from a block compressed format (DXTn, BC7) to RGBA8888 format. Data is read from *src
 // and written to *dst. Width and height are needed to it knows how much data to process
 //-----------------------------------------------------------------------------------------------------
-vlBool CVTFFile::DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat)
+vlBool CVTFFile::DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
 	vlBool bHDRSource = GetUncompressedFormat( SourceFormat ) == IMAGE_FORMAT_RGBA16161616F;
 
 	// block compressed formats work on 4x4 blocks
@@ -3882,7 +3951,7 @@ vlBool CVTFFile::DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt
 
 		std::vector<vlByte> Padded( uiPaddedWidth * uiPaddedHeight * uiPixelSize );
 
-		if( !CVTFFile::DecompressDXTn( src, Padded.data(), uiPaddedWidth, uiPaddedHeight, SourceFormat ) )
+		if( !CVTFFile::DecompressDXTn( src, Padded.data(), uiPaddedWidth, uiPaddedHeight, SourceFormat, pError ) )
 		{
 			return vlFalse;
 		}
@@ -3921,10 +3990,14 @@ vlBool CVTFFile::DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt
 	destTexture.dwDataSize = destTexture.dwPitch * uiHeight;
 	destTexture.pData      = (CMP_BYTE*) dst;
 
-	CMP_ERROR cmp_status = CMP_ConvertTexture( &srcTexture, &destTexture, &options, NULL );
+	CMP_ERROR cmp_status;
+	{
+		std::lock_guard<std::mutex> Lock(CompressonatorMutex);
+		cmp_status = CMP_ConvertTexture( &srcTexture, &destTexture, &options, NULL );
+	}
 	if (cmp_status != CMP_OK)
 	{
-		LastError.Set( GetCMPErrorString( cmp_status ) );
+		Error.Set( GetCMPErrorString( cmp_status ) );
 		return vlFalse;
 	}
 
@@ -3935,9 +4008,9 @@ vlBool CVTFFile::DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt
 // ConvertFromRGBA8888()
 // Convert input image data (lpSource) to output image data (lpDest) of format DestFormat.
 //
-vlBool CVTFFile::ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat)
+vlBool CVTFFile::ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, const SVTFConvertOptions *pConvertOptions, Diagnostics::CError *pError)
 {
-	return CVTFFile::Convert(lpSource, lpDest, uiWidth, uiHeight, IMAGE_FORMAT_RGBA8888, DestFormat);
+	return CVTFFile::Convert(lpSource, lpDest, uiWidth, uiHeight, IMAGE_FORMAT_RGBA8888, DestFormat, pConvertOptions, pError);
 }
 
 //
@@ -3945,8 +4018,10 @@ vlBool CVTFFile::ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt ui
 // Compress input image data (lpSource) to output image data (lpDest) of format DestFormat
 // where DestFormat is a block compressed format (DXTn, BC7).  Uses Compressonator.
 //
-vlBool CVTFFile::CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat)
+vlBool CVTFFile::CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
 	vlBool bHDR = GetUncompressedFormat( DestFormat ) == IMAGE_FORMAT_RGBA16161616F;
 
 	// pad images whose dimensions are not a multiple of four out to whole 4x4 blocks
@@ -3971,7 +4046,7 @@ vlBool CVTFFile::CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, 
 			}
 		}
 
-		return CVTFFile::CompressDXTn( Padded.data(), lpDest, uiPaddedWidth, uiPaddedHeight, DestFormat );
+		return CVTFFile::CompressDXTn( Padded.data(), lpDest, uiPaddedWidth, uiPaddedHeight, DestFormat, pError );
 	}
 
 	CMP_Texture srcTexture = {0};
@@ -4005,46 +4080,50 @@ vlBool CVTFFile::CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, 
 	destTexture.dwDataSize = CMP_CalculateBufferSize( &destTexture );
 	destTexture.pData      = (CMP_BYTE*) lpDest;
 
-	CMP_ERROR cmp_status = CMP_ConvertTexture( &srcTexture, &destTexture, &options, NULL );
+	CMP_ERROR cmp_status;
+	{
+		std::lock_guard<std::mutex> Lock(CompressonatorMutex);
+		cmp_status = CMP_ConvertTexture( &srcTexture, &destTexture, &options, NULL );
+	}
 	if (cmp_status != CMP_OK)
 	{
-		LastError.Set( GetCMPErrorString( cmp_status ) );
+		Error.Set( GetCMPErrorString( cmp_status ) );
 		return vlFalse;
 	}
 
 	return vlTrue;
 }
 
-typedef vlVoid (*TransformProc)(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A);
+typedef vlVoid (*TransformProc)(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A);
 
-vlVoid ToLuminance(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
+static vlVoid ToLuminance(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
 {
-	R = G = B = (vlUInt16)(sLuminanceWeightR * (vlSingle)R + sLuminanceWeightG * (vlSingle)G + sLuminanceWeightB * (vlSingle)B);
+	R = G = B = (vlUInt16)(Options.sLuminanceWeightR * (vlSingle)R + Options.sLuminanceWeightG * (vlSingle)G + Options.sLuminanceWeightB * (vlSingle)B);
 }
 
-vlVoid FromLuminance(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
+static vlVoid FromLuminance(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
 {
 	B = G = R;
 }
 
-vlVoid ToBlueScreen(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
+static vlVoid ToBlueScreen(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
 {
 	if(A == 0x0000)
 	{
-		R = uiBlueScreenMaskR;
-		G = uiBlueScreenMaskG;
-		B = uiBlueScreenMaskB;
+		R = Options.uiBlueScreenMaskR;
+		G = Options.uiBlueScreenMaskG;
+		B = Options.uiBlueScreenMaskB;
 	}
 	A = 0xffff;
 }
 
-vlVoid FromBlueScreen(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
+static vlVoid FromBlueScreen(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
 {
-	if(R == uiBlueScreenMaskR && G == uiBlueScreenMaskG && B == uiBlueScreenMaskB)
+	if(R == Options.uiBlueScreenMaskR && G == Options.uiBlueScreenMaskG && B == Options.uiBlueScreenMaskB)
 	{
-		R = uiBlueScreenClearR;
-		G = uiBlueScreenClearG;
-		B = uiBlueScreenClearB;
+		R = Options.uiBlueScreenClearR;
+		G = Options.uiBlueScreenClearG;
+		B = Options.uiBlueScreenClearB;
 		A = 0x0000;
 	}
 	else
@@ -4103,32 +4182,32 @@ static inline vlSingle FP16ToFP32(vlUInt16 input)
 // previewing cubemaps...
 // (Feel free to use something better with proper luminance
 // and a white point!)
-vlSingle Reinhard(vlSingle sValue)
+static vlSingle Reinhard(vlSingle sValue)
 {
     return sValue / (1.0f + sValue);
 }
 
-vlVoid ToFP16(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
+static vlVoid ToFP16(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
 {
 }
 
-vlUInt16 FP16ToUnorm(vlUInt16 uiValue)
+static vlUInt16 FP16ToUnorm(vlUInt16 uiValue, vlSingle sExposure)
 {
 	vlSingle sValue = FP16ToFP32(uiValue);
 
-	sValue *= sFP16HDRExposure;
+	sValue *= sExposure;
 	sValue = Reinhard(sValue);
 	sValue *= 65535.0f;
 	sValue = std::min(std::max(sValue, 0.0f), 65535.0f);
 	return (vlUInt16) sValue;
 }
 
-vlVoid FromFP16(vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
+static vlVoid FromFP16(const SVTFConvertOptions &Options, vlUInt16& R, vlUInt16& G, vlUInt16& B, vlUInt16& A)
 {
-	R = FP16ToUnorm(R);
-	G = FP16ToUnorm(G);
-	B = FP16ToUnorm(B);
-	A = FP16ToUnorm(A);
+	R = FP16ToUnorm(R, Options.sFP16HDRExposure);
+	G = FP16ToUnorm(G, Options.sFP16HDRExposure);
+	B = FP16ToUnorm(B, Options.sFP16HDRExposure);
+	A = FP16ToUnorm(A, Options.sFP16HDRExposure);
 }
 
 typedef struct tagSVTFImageConvertInfo
@@ -4150,7 +4229,7 @@ typedef struct tagSVTFImageConvertInfo
 	VTFImageFormat Format;
 } SVTFImageConvertInfo;
 
-static SVTFImageConvertInfo VTFImageConvertInfo[] =
+static const SVTFImageConvertInfo VTFImageConvertInfo[] =
 {
 	{	 32,  4,  8,  8,  8,  8,	 0,	 1,	 2,	 3,	vlFalse,  vlTrue,	NULL,	NULL,		IMAGE_FORMAT_RGBA8888},
 	{	 32,  4,  8,  8,  8,  8,	 3,	 2,	 1,	 0, vlFalse,  vlTrue,	NULL,	NULL,		IMAGE_FORMAT_ABGR8888},
@@ -4358,7 +4437,7 @@ T Expand(T S, T SourceBits, T DestBits)
 
 // Run custom transformation functions.
 template<typename T, typename U>
-vlVoid Transform(TransformProc pTransform1, TransformProc pTransform2, T SR, T SG, T SB, T SA, T SRBits, T SGBits, T SBBits, T SABits, U& DR, U& DG, U& DB, U& DA, U DRBits, U DGBits, U DBBits, U DABits)
+vlVoid Transform(const SVTFConvertOptions &Options, TransformProc pTransform1, TransformProc pTransform2, T SR, T SG, T SB, T SA, T SRBits, T SGBits, T SBBits, T SABits, U& DR, U& DG, U& DB, U& DA, U DRBits, U DGBits, U DBBits, U DABits)
 {
 	vlUInt16 TR, TG, TB, TA;
 
@@ -4370,9 +4449,9 @@ vlVoid Transform(TransformProc pTransform1, TransformProc pTransform2, T SR, T S
 
 	// Source transform then dest transform.
 	if(pTransform1)
-		pTransform1(TR, TG, TB, TA);
+		pTransform1(Options, TR, TG, TB, TA);
 	if(pTransform2)
-		pTransform2(TR, TG, TB, TA);
+		pTransform2(Options, TR, TG, TB, TA);
 
 	// Shrink to dest from 16 bits.
 	DRBits && DRBits < 16 ? DR = (U)Shrink<vlUInt16>(TR, 16, (vlUInt16)DRBits) : DR = (U)TR;
@@ -4383,7 +4462,7 @@ vlVoid Transform(TransformProc pTransform1, TransformProc pTransform2, T SR, T S
 
 // Convert source to dest using required storage requirments (hence the template).
 template<typename T, typename U>
-vlBool ConvertTemplated(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, const SVTFImageConvertInfo& SourceInfo, const SVTFImageConvertInfo& DestInfo)
+vlBool ConvertTemplated(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, const SVTFImageConvertInfo& SourceInfo, const SVTFImageConvertInfo& DestInfo, const SVTFConvertOptions &Options)
 {
 	vlUInt16 uiSourceRShift = 0, uiSourceGShift = 0, uiSourceBShift = 0, uiSourceAShift = 0;
 	vlUInt16 uiSourceRMask = 0, uiSourceGMask = 0, uiSourceBMask = 0, uiSourceAMask = 0;
@@ -4424,7 +4503,7 @@ vlBool ConvertTemplated(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt
 		if(SourceInfo.pFromTransform || DestInfo.pToTransform)
 		{
 			// transform values
-			Transform<vlUInt16, vlUInt16>(SourceInfo.pFromTransform, DestInfo.pToTransform, SR, SG, SB, SA, SourceInfo.uiRBitsPerPixel, SourceInfo.uiGBitsPerPixel, SourceInfo.uiBBitsPerPixel, SourceInfo.uiABitsPerPixel, DR, DG, DB, DA, DestInfo.uiRBitsPerPixel, DestInfo.uiGBitsPerPixel, DestInfo.uiBBitsPerPixel, DestInfo.uiABitsPerPixel);
+			Transform<vlUInt16, vlUInt16>(Options, SourceInfo.pFromTransform, DestInfo.pToTransform, SR, SG, SB, SA, SourceInfo.uiRBitsPerPixel, SourceInfo.uiGBitsPerPixel, SourceInfo.uiBBitsPerPixel, SourceInfo.uiABitsPerPixel, DR, DG, DB, DA, DestInfo.uiRBitsPerPixel, DestInfo.uiGBitsPerPixel, DestInfo.uiBBitsPerPixel, DestInfo.uiABitsPerPixel);
 		}
 		else
 		{
@@ -4525,7 +4604,7 @@ static inline vlUInt16 FP32ToFP16(vlSingle sValue)
 // ConvertToRGBA32F()
 // Converts image data of any format into RGBA 32 bit float data.
 //
-static vlBool ConvertToRGBA32F(vlByte *lpSource, vlSingle *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat)
+static vlBool ConvertToRGBA32F(vlByte *lpSource, vlSingle *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, const SVTFConvertOptions &Options, Diagnostics::CError *pError)
 {
 	const vlUInt uiPixels = uiWidth * uiHeight;
 
@@ -4577,7 +4656,7 @@ static vlBool ConvertToRGBA32F(vlByte *lpSource, vlSingle *lpDest, vlUInt uiWidt
 	{
 		std::vector<vlByte> Temp(uiPixels * 4);
 
-		if(!CVTFFile::Convert(lpSource, Temp.data(), uiWidth, uiHeight, SourceFormat, IMAGE_FORMAT_RGBA8888))
+		if(!CVTFFile::Convert(lpSource, Temp.data(), uiWidth, uiHeight, SourceFormat, IMAGE_FORMAT_RGBA8888, &Options, pError))
 		{
 			return vlFalse;
 		}
@@ -4596,8 +4675,10 @@ static vlBool ConvertToRGBA32F(vlByte *lpSource, vlSingle *lpDest, vlUInt uiWidt
 // ConvertFromRGBA32F()
 // Converts RGBA 32 bit float data into any format.
 //
-static vlBool ConvertFromRGBA32F(const vlSingle *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat)
+static vlBool ConvertFromRGBA32F(const vlSingle *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, const SVTFConvertOptions &Options, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
 	const vlUInt uiPixels = uiWidth * uiHeight;
 
 	switch(DestFormat)
@@ -4654,7 +4735,7 @@ static vlBool ConvertFromRGBA32F(const vlSingle *lpSource, vlByte *lpDest, vlUIn
 				// Ignore alpha channel
 				if(j != 3)
 				{
-					sValue = Reinhard(sValue * sFP16HDRExposure);
+					sValue = Reinhard(sValue * Options.sFP16HDRExposure);
 				}
 
 				sValue = sValue * 255.0f + 0.5f;
@@ -4664,7 +4745,7 @@ static vlBool ConvertFromRGBA32F(const vlSingle *lpSource, vlByte *lpDest, vlUIn
 			}
 		}
 
-		return CVTFFile::Convert(Temp.data(), lpDest, uiWidth, uiHeight, IMAGE_FORMAT_RGBA8888, DestFormat);
+		return CVTFFile::Convert(Temp.data(), lpDest, uiWidth, uiHeight, IMAGE_FORMAT_RGBA8888, DestFormat, &Options, pError);
 	}
 	}
 }
@@ -4681,8 +4762,18 @@ static vlBool IsFloatConvertFormat(VTFImageFormat Format)
 	return CVTFFile::IsFloatFormat(Format) || Format == IMAGE_FORMAT_RGBA16161616F;
 }
 
-vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat)
+vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat, const SVTFConvertOptions *pConvertOptions, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
+
+	SVTFConvertOptions DefaultOptions;
+	if(pConvertOptions == 0)
+	{
+		CVTFFile::GetDefaultConvertOptions(DefaultOptions);
+		pConvertOptions = &DefaultOptions;
+	}
+	const SVTFConvertOptions &Options = *pConvertOptions;
 	assert(lpSource != 0);
 	assert(lpDest != 0);
 
@@ -4694,7 +4785,7 @@ vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUIn
 
 	if(!SourceInfo.bIsSupported || !DestInfo.bIsSupported)
 	{
-		LastError.Set("Image format conversion not supported.");
+		Error.Set("Image format conversion not supported.");
 
 		return vlFalse;
 	}
@@ -4747,7 +4838,7 @@ vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUIn
 			lpSourceIntermediate = new vlByte[CVTFFile::ComputeImageSize(uiWidth, uiHeight, 1, SourceIntermediateFormat)];
 			lpDestIntermediate = lpSourceIntermediate;
 
-			bResult = CVTFFile::DecompressDXTn(lpSource, lpSourceIntermediate, uiWidth, uiHeight, SourceFormat);
+			bResult = CVTFFile::DecompressDXTn(lpSource, lpSourceIntermediate, uiWidth, uiHeight, SourceFormat, pError);
 		}
 
 		if(bResult)
@@ -4759,17 +4850,17 @@ vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUIn
 				{
 					lpDestIntermediate = new vlByte[CVTFFile::ComputeImageSize(uiWidth, uiHeight, 1, DestIntermediateFormat)];
 
-					bResult = CVTFFile::Convert(lpSourceIntermediate, lpDestIntermediate, uiWidth, uiHeight, SourceIntermediateFormat, DestIntermediateFormat);
+					bResult = CVTFFile::Convert(lpSourceIntermediate, lpDestIntermediate, uiWidth, uiHeight, SourceIntermediateFormat, DestIntermediateFormat, &Options, pError);
 				}
 
 				if(bResult)
 				{
-					bResult = CVTFFile::CompressDXTn(lpDestIntermediate, lpDest, uiWidth, uiHeight, DestFormat);
+					bResult = CVTFFile::CompressDXTn(lpDestIntermediate, lpDest, uiWidth, uiHeight, DestFormat, pError);
 				}
 			}
 			else
 			{
-				bResult = CVTFFile::Convert(lpSourceIntermediate, lpDest, uiWidth, uiHeight, SourceIntermediateFormat, DestFormat);
+				bResult = CVTFFile::Convert(lpSourceIntermediate, lpDest, uiWidth, uiHeight, SourceIntermediateFormat, DestFormat, &Options, pError);
 			}
 		}
 
@@ -4790,12 +4881,12 @@ vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUIn
 	{
 		// can only work with these as 32 bit
 		std::vector<vlSingle> Temp((size_t)uiWidth * (size_t)uiHeight * 4);
-		if(!ConvertToRGBA32F(lpSource, Temp.data(), uiWidth, uiHeight, SourceFormat))
+		if(!ConvertToRGBA32F(lpSource, Temp.data(), uiWidth, uiHeight, SourceFormat, Options, pError))
 		{
 			return vlFalse;
 		}
 
-		return ConvertFromRGBA32F(Temp.data(), lpDest, uiWidth, uiHeight, DestFormat);
+		return ConvertFromRGBA32F(Temp.data(), lpDest, uiWidth, uiHeight, DestFormat, Options, pError);
 	}
 	else
 	{
@@ -4803,46 +4894,46 @@ vlBool CVTFFile::Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUIn
 		if(SourceInfo.uiBytesPerPixel <= 1)
 		{
 			if(DestInfo.uiBytesPerPixel <= 1)
-				return ConvertTemplated<vlUInt8, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt8, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 2)
-				return ConvertTemplated<vlUInt8, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt8, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 4)
-				return ConvertTemplated<vlUInt8, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt8, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 8)
-				return ConvertTemplated<vlUInt8, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt8, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 		}
 		else if(SourceInfo.uiBytesPerPixel <= 2)
 		{
 			if(DestInfo.uiBytesPerPixel <= 1)
-				return ConvertTemplated<vlUInt16, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt16, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 2)
-				return ConvertTemplated<vlUInt16, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt16, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 4)
-				return ConvertTemplated<vlUInt16, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt16, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 8)
-				return ConvertTemplated<vlUInt16, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt16, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 		}
 		else if(SourceInfo.uiBytesPerPixel <= 4)
 		{
 			if(DestInfo.uiBytesPerPixel <= 1)
-				return ConvertTemplated<vlUInt32, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt32, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 2)
-				return ConvertTemplated<vlUInt32, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt32, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 4)
-				return ConvertTemplated<vlUInt32, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt32, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 8)
-				return ConvertTemplated<vlUInt32, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt32, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 		}
 		else if(SourceInfo.uiBytesPerPixel <= 8)
 		{
 			if(DestInfo.uiBytesPerPixel <= 1)
-				return ConvertTemplated<vlUInt64, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt64, vlUInt8>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 2)
-				return ConvertTemplated<vlUInt64, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt64, vlUInt16>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 4)
-				return ConvertTemplated<vlUInt64, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt64, vlUInt32>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 			else if(DestInfo.uiBytesPerPixel <= 8)
-				return ConvertTemplated<vlUInt64, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo);
+				return ConvertTemplated<vlUInt64, vlUInt64>(lpSource, lpDest, uiWidth, uiHeight, SourceInfo, DestInfo, Options);
 		}
 		return vlFalse;
 	}
@@ -5011,8 +5102,10 @@ static stbir_filter GetSTBFilter(VTFMipmapFilter MipmapFilter)
 	}
 }
 
-vlBool CVTFFile::Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB)
+vlBool CVTFFile::Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
 	assert(ResizeFilter >= 0 && ResizeFilter < MIPMAP_FILTER_COUNT);
 
 	// prevent too large of a kernel
@@ -5033,7 +5126,7 @@ vlBool CVTFFile::Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt
 		lpDestRGBA8888, uiDestWidth, uiDestHeight, 0,
 		4, 3, STBIR_FLAG_ALPHA_PREMULTIPLIED, STBIR_EDGE_CLAMP, GetSTBFilter(ResizeFilter), bSRGB ? STBIR_COLORSPACE_SRGB : STBIR_COLORSPACE_LINEAR, NULL))
 	{
-		LastError.Set("Error resizing image.");
+		Error.Set("Error resizing image.");
 		return vlFalse;
 	}
 
@@ -5104,8 +5197,10 @@ vlVoid CVTFFile::NormalizeRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt uiWidth, 
 // ResizeRGBA32F()
 // Re-size 32 bit float image data.
 //
-vlBool CVTFFile::ResizeRGBA32F(vlSingle *lpSource, vlSingle *lpDest, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter)
+vlBool CVTFFile::ResizeRGBA32F(vlSingle *lpSource, vlSingle *lpDest, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, Diagnostics::CError *pError)
 {
+	Diagnostics::CError ErrorDiscard;
+	Diagnostics::CError &Error = pError ? *pError : ErrorDiscard;
 	assert(ResizeFilter >= 0 && ResizeFilter < MIPMAP_FILTER_COUNT);
 
 	if(!stbir_resize_float_generic(
@@ -5113,7 +5208,7 @@ vlBool CVTFFile::ResizeRGBA32F(vlSingle *lpSource, vlSingle *lpDest, vlUInt uiSo
 		lpDest, (int)uiDestWidth, (int)uiDestHeight, 0,
 		4, 3, STBIR_FLAG_ALPHA_PREMULTIPLIED, STBIR_EDGE_CLAMP, GetSTBFilter(ResizeFilter), STBIR_COLORSPACE_LINEAR, NULL))
 	{
-		LastError.Set("Error resizing image.");
+		Error.Set("Error resizing image.");
 		return vlFalse;
 	}
 

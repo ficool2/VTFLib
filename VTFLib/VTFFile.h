@@ -24,6 +24,8 @@
 #include "Readers.h"
 #include "Writers.h"
 #include "VTFFormat.h"
+#include "Error.h"
+#include "Proc.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,6 +51,31 @@ typedef struct tagSVTFImageFormatInfo
 	vlBool	bIsSupported;			//!< Format is supported by VTFLib.
 } SVTFImageFormatInfo;
 #pragma pack()
+
+//! VTF conversion options struct.
+/*!
+	The SVTFConvertOptions struct holds the parameters used when converting
+	image data between formats. Each CVTFFile owns one, and the static
+	conversion functions accept one explicitly (NULL means defaults).
+
+	\see CVTFFile::GetDefaultConvertOptions()
+*/
+typedef struct tagSVTFConvertOptions
+{
+	vlSingle sLuminanceWeightR;		//!< Red weight when converting to luminance formats (default 0.299).
+	vlSingle sLuminanceWeightG;		//!< Green weight when converting to luminance formats (default 0.587).
+	vlSingle sLuminanceWeightB;		//!< Blue weight when converting to luminance formats (default 0.114).
+
+	vlUShort uiBlueScreenMaskR;		//!< Blue screen mask red component (default 0x0000).
+	vlUShort uiBlueScreenMaskG;		//!< Blue screen mask green component (default 0x0000).
+	vlUShort uiBlueScreenMaskB;		//!< Blue screen mask blue component (default 0xffff).
+
+	vlUShort uiBlueScreenClearR;	//!< Colour written for masked pixels (default 0x0000).
+	vlUShort uiBlueScreenClearG;	//!< Colour written for masked pixels (default 0x0000).
+	vlUShort uiBlueScreenClearB;	//!< Colour written for masked pixels (default 0x0000).
+
+	vlSingle sFP16HDRExposure;		//!< Exposure used when tone mapping HDR formats to LDR (default 2.0).
+} SVTFConvertOptions;
 
 //! VTF Creation options struct.
 /*!  
@@ -142,6 +169,10 @@ namespace VTFLib
 		vlByte *lpAuxCompressionInfo;
 		vlUInt uiAuxCompressionInfoSize;
 
+		mutable Diagnostics::CError Error;
+		SVTFConvertOptions ConvertOptions;
+		SVLProcs Procs;	
+
 	private:
 
 		/*!
@@ -181,6 +212,29 @@ namespace VTFLib
 		CVTFFile(const CVTFFile &VTFFile, VTFImageFormat ImageFormat);
 
 		~CVTFFile();	//!< Deconstructor
+
+	public:
+
+		//! Returns the message of the last error raised by this object ("" if none).
+		const vlChar *GetLastError() const;
+
+		//! Returns this object's error state/
+		Diagnostics::CError &GetError() const;
+
+		//! Fills ConvertOptions with defaults.
+		static vlVoid GetDefaultConvertOptions(SVTFConvertOptions &ConvertOptions);
+
+		//! Returns the conversion options this object uses.
+		const SVTFConvertOptions &GetConvertOptions() const;
+
+		//! Sets the conversion options this object uses.
+		vlVoid SetConvertOptions(const SVTFConvertOptions &ConvertOptions);
+
+		//! Sets an IO callback used by the user data Load()/Save() overloads.
+		vlVoid SetProc(VLProc Proc, vlVoid *pProc);
+
+		//! Gets an IO callback used by the user data Load()/Save() overloads.
+		vlVoid *GetProc(VLProc Proc) const;
 
 	public:
 		
@@ -674,7 +728,7 @@ namespace VTFLib
 			\param Header is the header to check.
 			\return vlTrue if the header is usable.
 		*/
-		static vlBool IsHeaderValid(const SVTFHeader &Header);
+		static vlBool IsHeaderValid(const SVTFHeader &Header, Diagnostics::CError *pError = 0);
 
 		static vlUInt ComputeImageSize(vlUInt uiWidth, vlUInt uiHeight, vlUInt uiDepth, VTFImageFormat ImageFormat);
 
@@ -752,7 +806,7 @@ namespace VTFLib
 			\param SourceFormat is the image format of the source data.
 			\return true on sucessful conversion, otherwise false.
 		*/
-		static vlBool ConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat);
+		static vlBool ConvertToRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, const SVTFConvertOptions *pConvertOptions = 0, Diagnostics::CError *pError = 0);
 
 		//! Convert an image from RGBA8888 format.
 		/*!
@@ -765,7 +819,7 @@ namespace VTFLib
 			\param DestFormat is the image format you wish to convert to.
 			\return true on sucessful conversion, otherwise false.
 		*/
-		static vlBool ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat);
+		static vlBool ConvertFromRGBA8888(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, const SVTFConvertOptions *pConvertOptions = 0, Diagnostics::CError *pError = 0);
 
 		//! Convert an image from any format to any format.
 		/*!
@@ -779,7 +833,7 @@ namespace VTFLib
 			\param DestFormat is the image format you wish to convert to.
 			\return true on sucessful conversion, otherwise false.
 		*/
-		static vlBool Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat);
+		static vlBool Convert(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, VTFImageFormat DestFormat, const SVTFConvertOptions *pConvertOptions = 0, Diagnostics::CError *pError = 0);
 
 		//! Check if an image format stores 32 bit floating point channels.
 		/*!
@@ -802,7 +856,7 @@ namespace VTFLib
 			\param bRGB is whether we are generating mips for color data or not.
 			\return true on sucessful re-size, otherwise false.
 		*/
-		static vlBool Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB);
+		static vlBool Resize(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, vlBool bSRGB, Diagnostics::CError *pError = 0);
 
 		//! Re-sizes a 32 bit float image.
 		/*!
@@ -837,7 +891,7 @@ namespace VTFLib
 		*/
 		static vlVoid NormalizeRGBA32F(vlSingle *lpImageDataRGBA32F, vlUInt uiWidth, vlUInt uiHeight);
 
-		static vlBool ResizeRGBA32F(vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter);
+		static vlBool ResizeRGBA32F(vlSingle *lpSourceRGBA32F, vlSingle *lpDestRGBA32F, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, VTFMipmapFilter ResizeFilter, Diagnostics::CError *pError = 0);
 
 		//! Converts an image's alpha channel into a signed distance field.
 		/*!
@@ -853,7 +907,7 @@ namespace VTFLib
 			\param pbClipped optionally receives true if the field ran off the edge of the image and had to be clipped, which loses information.
 			\return true on sucessful conversion, otherwise false.
 		*/
-		static vlBool ConvertToDistanceField(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped);
+		static vlBool ConvertToDistanceField(vlByte *lpSourceRGBA8888, vlByte *lpDestRGBA8888, vlUInt uiSourceWidth, vlUInt uiSourceHeight, vlUInt uiDestWidth, vlUInt uiDestHeight, vlSingle sSpread, vlByte bThreshold, vlBool *pbClipped, Diagnostics::CError *pError = 0);
 
 		//! Pads the colour of visible pixels out into fully transparent ones.
 		/*!
@@ -870,10 +924,10 @@ namespace VTFLib
 	private:
 		
 		// DXTn format decompression function
-		static vlBool DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat);
+		static vlBool DecompressDXTn(vlByte *src, vlByte *dst, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat SourceFormat, Diagnostics::CError *pError);
 
 		// DXTn format compression function
-		static vlBool CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat);
+		static vlBool CompressDXTn(vlByte *lpSource, vlByte *lpDest, vlUInt uiWidth, vlUInt uiHeight, VTFImageFormat DestFormat, Diagnostics::CError *pError);
 
 	public:
 

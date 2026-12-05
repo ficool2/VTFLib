@@ -13,94 +13,77 @@
 
 using namespace VTFLib;
 
-namespace VTFLib
-{
-	PReadCloseProc pReadCloseProc = 0;
-	PReadOpenProc pReadOpenProc = 0;
-	PReadReadProc pReadReadProc = 0;
-	PReadSeekProc pReadSeekProc = 0;
-	PReadSizeProc pReadSizeProc = 0;
-	PReadTellProc pReadTellProc = 0;
-
-	PWriteCloseProc pWriteCloseProc = 0;
-	PWriteOpenProc pWriteOpenProc = 0;
-	PWriteWriteProc pWriteWriteProc = 0;
-	PWriteSeekProc pWriteSeekProc = 0;
-	PWriteSizeProc pWriteSizeProc = 0;
-	PWriteTellProc pWriteTellProc = 0;
-}
-
-VTFLIB_API vlVoid vlSetProc(VLProc Proc, vlVoid *pProc)
+vlVoid SVLProcs::Set(VLProc Proc, vlVoid *pProc)
 {
 	switch(Proc)
 	{
 	case PROC_READ_CLOSE:
-		pReadCloseProc = (PReadCloseProc)pProc;
+		this->pReadCloseProc = (PReadCloseProc)pProc;
 		break;
 	case PROC_READ_OPEN:
-		pReadOpenProc = (PReadOpenProc)pProc;
+		this->pReadOpenProc = (PReadOpenProc)pProc;
 		break;
 	case PROC_READ_READ:
-		pReadReadProc = (PReadReadProc)pProc;
+		this->pReadReadProc = (PReadReadProc)pProc;
 		break;
 	case PROC_READ_SEEK:
-		pReadSeekProc = (PReadSeekProc)pProc;
+		this->pReadSeekProc = (PReadSeekProc)pProc;
 		break;
 	case PROC_READ_SIZE:
-		pReadSizeProc = (PReadSizeProc)pProc;
+		this->pReadSizeProc = (PReadSizeProc)pProc;
 		break;
 	case PROC_READ_TELL:
-		pReadTellProc = (PReadTellProc)pProc;
+		this->pReadTellProc = (PReadTellProc)pProc;
 		break;
 	case PROC_WRITE_CLOSE:
-		pWriteCloseProc = (PWriteCloseProc)pProc;
+		this->pWriteCloseProc = (PWriteCloseProc)pProc;
 		break;
 	case PROC_WRITE_OPEN:
-		pWriteOpenProc = (PWriteOpenProc)pProc;
+		this->pWriteOpenProc = (PWriteOpenProc)pProc;
 		break;
 	case PROC_WRITE_WRITE:
-		pWriteWriteProc = (PWriteWriteProc)pProc;
+		this->pWriteWriteProc = (PWriteWriteProc)pProc;
 		break;
 	case PROC_WRITE_SEEK:
-		pWriteSeekProc = (PWriteSeekProc)pProc;
+		this->pWriteSeekProc = (PWriteSeekProc)pProc;
 		break;
 	case PROC_WRITE_SIZE:
-		pWriteSizeProc = (PWriteSizeProc)pProc;
+		this->pWriteSizeProc = (PWriteSizeProc)pProc;
 		break;
 	case PROC_WRITE_TELL:
-		pWriteTellProc = (PWriteTellProc)pProc;
+		this->pWriteTellProc = (PWriteTellProc)pProc;
 		break;
 	}
 }
 
-VTFLIB_API vlVoid *vlGetProc(VLProc Proc)
+vlVoid *SVLProcs::Get(VLProc Proc) const
 {
 	switch(Proc)
 	{
 	case PROC_READ_CLOSE:
-		return (vlVoid *)pReadCloseProc;
+		return (vlVoid *)this->pReadCloseProc;
 	case PROC_READ_OPEN:
-		return (vlVoid *)pReadOpenProc;
+		return (vlVoid *)this->pReadOpenProc;
 	case PROC_READ_READ:
-		return (vlVoid *)pReadReadProc;
+		return (vlVoid *)this->pReadReadProc;
 	case PROC_READ_SEEK:
-		return (vlVoid *)pReadSeekProc;
+		return (vlVoid *)this->pReadSeekProc;
 	case PROC_READ_SIZE:
-		return (vlVoid *)pReadSizeProc;
+		return (vlVoid *)this->pReadSizeProc;
 	case PROC_READ_TELL:
-		return (vlVoid *)pReadTellProc;
+		return (vlVoid *)this->pReadTellProc;
 	case PROC_WRITE_CLOSE:
-		return (vlVoid *)pWriteCloseProc;
+		return (vlVoid *)this->pWriteCloseProc;
 	case PROC_WRITE_OPEN:
-		return (vlVoid *)pWriteOpenProc;
+		return (vlVoid *)this->pWriteOpenProc;
 	case PROC_WRITE_WRITE:
-		return (vlVoid *)pWriteWriteProc;
+		return (vlVoid *)this->pWriteWriteProc;
 	case PROC_WRITE_SEEK:
-		return (vlVoid *)pWriteSeekProc;
+		return (vlVoid *)this->pWriteSeekProc;
 	case PROC_WRITE_SIZE:
-		return (vlVoid *)pWriteSizeProc;
+		return (vlVoid *)this->pWriteSizeProc;
 	case PROC_WRITE_TELL:
-		return (vlVoid *)pWriteTellProc;
+		return (vlVoid *)this->pWriteTellProc;
 	default:
 		return 0;
 	}

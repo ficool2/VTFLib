@@ -15,7 +15,7 @@
 using namespace VTFLib;
 using namespace VTFLib::IO::Writers;
 
-CFileWriter::CFileWriter(const vlChar *cFileName)
+CFileWriter::CFileWriter(Diagnostics::CError &Error, const vlChar *cFileName) : Error(Error)
 {
 	this->hFile = NULL;
 
@@ -46,7 +46,7 @@ vlBool CFileWriter::Open()
 	{
 		this->hFile = NULL;
 
-		LastError.Set("Error opening file.", vlTrue);
+		this->Error.Set("Error opening file.", vlTrue);
 
 		return vlFalse;
 	}
@@ -55,7 +55,7 @@ vlBool CFileWriter::Open()
 
 	if(this->hFile == NULL)
 	{
-		LastError.Set("Error opening file.", vlTrue);
+		this->Error.Set("Error opening file.", vlTrue);
 
 		return vlFalse;
 	}
@@ -130,7 +130,7 @@ vlUInt CFileWriter::Seek(vlLong lOffset, vlUInt uiMode)
 #else
 	if(fseek(this->hFile, lOffset, (int)uiMode) != 0)
 	{
-		LastError.Set("fseek() failed.", vlTrue);
+		this->Error.Set("fseek() failed.", vlTrue);
 	}
 
 	return this->GetStreamPointer();
@@ -149,14 +149,14 @@ vlBool CFileWriter::Write(vlChar cChar)
 #ifdef _WIN32
 	if(!WriteFile(this->hFile, &cChar, 1, &ulBytesWritten, NULL))
 	{
-		LastError.Set("WriteFile() failed.", vlTrue);
+		this->Error.Set("WriteFile() failed.", vlTrue);
 	}
 #else
 	ulBytesWritten = fwrite(&cChar, 1, 1, this->hFile);
 
 	if(ulBytesWritten != 1)
 	{
-		LastError.Set("fwrite() failed.", vlTrue);
+		this->Error.Set("fwrite() failed.", vlTrue);
 	}
 #endif
 
@@ -175,14 +175,14 @@ vlUInt CFileWriter::Write(vlVoid *vData, vlUInt uiBytes)
 #ifdef _WIN32
 	if(!WriteFile(this->hFile, vData, uiBytes, &ulBytesWritten, NULL))
 	{
-		LastError.Set("WriteFile() failed.", vlTrue);
+		this->Error.Set("WriteFile() failed.", vlTrue);
 	}
 #else
 	ulBytesWritten = fwrite(vData, 1, uiBytes, this->hFile);
 
 	if(ulBytesWritten != uiBytes)
 	{
-		LastError.Set("fwrite() failed.", vlTrue);
+		this->Error.Set("fwrite() failed.", vlTrue);
 	}
 #endif
 

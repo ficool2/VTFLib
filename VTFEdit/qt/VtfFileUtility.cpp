@@ -186,11 +186,19 @@ namespace VTFEdit
 				VTFCreateOptions.sAuxCompressionMethod = Options.AuxCompressionMethod;
 			}
 
-			vlSetFloat(VTFLIB_LUMINANCE_WEIGHT_R, Options.LuminanceWeightR);
-			vlSetFloat(VTFLIB_LUMINANCE_WEIGHT_G, Options.LuminanceWeightG);
-			vlSetFloat(VTFLIB_LUMINANCE_WEIGHT_B, Options.LuminanceWeightB);
-
 			return VTFCreateOptions;
+		}
+
+		SVTFConvertOptions GetConvertOptions(const VtfOptions &Options)
+		{
+			SVTFConvertOptions ConvertOptions;
+			VTFLib::CVTFFile::GetDefaultConvertOptions(ConvertOptions);
+
+			ConvertOptions.sLuminanceWeightR = Options.LuminanceWeightR;
+			ConvertOptions.sLuminanceWeightG = Options.LuminanceWeightG;
+			ConvertOptions.sLuminanceWeightB = Options.LuminanceWeightB;
+
+			return ConvertOptions;
 		}
 
 		void ApplyFlags(const VtfOptions &Options, VTFLib::CVTFFile *pVTFFile)

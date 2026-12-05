@@ -16,6 +16,8 @@
 #include "Readers.h"
 #include "Writers.h"
 #include "VMTNodes.h"
+#include "Error.h"
+#include "Proc.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,6 +43,10 @@ namespace VTFLib
 		Nodes::CVMTGroupNode *Root;
 
 		vlUInt ParseErrorLine;
+
+		mutable Diagnostics::CError Error;
+		VMTParseMode ParseMode;	
+		SVLProcs Procs;	
 
 	public:
 		CVMTFile();
@@ -74,6 +80,14 @@ namespace VTFLib
 		Nodes::CVMTGroupNode *GetRoot() const;
 
 		vlUInt GetParseErrorLine() const;
+
+		const vlChar *GetLastError() const;
+
+		VMTParseMode GetParseMode() const;
+		vlBool SetParseMode(VMTParseMode ParseMode);
+
+		vlVoid SetProc(VLProc Proc, vlVoid *pProc);
+		vlVoid *GetProc(VLProc Proc) const;
 	};
 }
 
